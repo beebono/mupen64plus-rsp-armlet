@@ -48,7 +48,7 @@ and **B** (backgrounds, at text + 0x1198). Each starts with stubs that load the 
 | `G_OBJ_RECTANGLE` 0x01, `_R` 0xda | overlay A 0xb88 | SET_TILE, SET_TILE_SIZE and TEXTURE_RECTANGLE (+ a sync before them when the tile toggles); `s2dex2_obj_rect` in `s2dex2_rect.c` (section 3b) |
 | `G_BG_1CYC` 0x09 | overlay B 0x6f4 | the background as strips of texture rectangles; `s2dex2_obj_bg1cyc` (`s2dex2_bg.c`, section 3a) |
 | `G_BG_COPY` 0x0a | 0x210 (the 2.06 and 2.05 builds: 0x208) | the background in the COPY cycle type; `s2dex2_obj_bgcopy` (`s2dex2_bg.c`, section 3c) |
-| `G_OBJ_SPRITE` 0x02 / 0xd9 | | not implemented (the front-end declines the task); neither Worms nor Kirby 64 uses them |
+| `G_OBJ_SPRITE` 0x02 / 0xd9 | | no native code: the command runs on the microcode's own handler (section 10); neither Worms nor Kirby 64 uses them, V-Rally Edition 99 does |
 
 ## 3. Kernels
 
@@ -138,7 +138,7 @@ as before). Nothing else changes in the semantics: the overlay code A (sprites, 
 
 The front-end parameterises that instead of copying: `f2_layout.out_bytes` (792) and `f2_layout.pipe_sync`; `after_emit`, which every handler's emission ends in (the generic RDP copies, `G_SETSCISSOR`, `G_RDPHALF_2`, `G_OBJ_LOADTXTR`, the rectangle, and the flush callback the background routines call after every strip), writes the sync first. A command that
 writes nothing (a sprite outside the scissor, a texture object whose bits are loaded, a background with nothing visible) jumps to the loop head and has none (mutations 308, 309). The kernels are the 2.08 ones, untouched; the continuation pcs of `G_OBJ_LOADTXTR` are fields of the build record (`ldtx_spr` / `ldtx_rect`: 0x6f0 / 0xbb0 here, section 8).
-`G_OBJ_SPRITE` and the rotated forms still decline. What Ocarina of Time draws: `G_BG_COPY` only.
+`G_OBJ_SPRITE` and the rotated forms run on the microcode's handler (section 10). What Ocarina of Time draws: `G_BG_COPY` only.
 
 ## 8. The build record (data-driven, 2026-10-17)
 
@@ -191,3 +191,22 @@ overlay head (`jal 0x154 .. j 0xfb4` at 0x6a0, the sprite code's entry) have no 
 first words lie in both segments and the aligner takes the first, and 320 words of the primary's second overlay segment have nothing to align with. `docs/ucode-derive.md` "Verdicts": a short run of missing words is NONE.
 
 **Registered (2026-11-07): `l_b_s2_xbus_cnc`** (`hle_s2dex2.c`, id = load key `b2b01e17177e5881`, never a task's own ucode). The text is Kirby 64's 2.06 word for word up to the flush (the same pcs: copy 0x140 .. ef 0x170, head 0x1a4, G_OBJ_LOADTXTR 0x550, G_BG_COPY 0x208, scissor 0x1d0) and StarCraft's XBUS flush and overlays behind it, 0x28 below Kirby's (sprite 0x698, rectangle 0xb58, BG_1CYC 0xb4c, `ldtx_spr` 0x6b8, `ldtx_rect` 0xb78); against StarCraft every other differing word is a jump target moved by 8. DMEM 0 .. 0x3d0 is StarCraft's with those pcs (the jump table at 0x370, the overlay descriptors at 0x314 / 0x31c); the ring (0x4c0 .. 0xee0) and the dead ranges are StarCraft's. With the build, `65ad`'s replays take the switch and the pair latches under `on` (docs/testing.md, "Command & Conquer's S2DEX xbus 2.06").
+
+## 10. Commands on the microcode's own handler (2026-11-28)
+
+`G_OBJ_SPRITE` (0x02, and 0xd9, which shares its handler), `LDTX_SPRITE`, the `_R` rectangles (`G_OBJ_RECTANGLE_R`, `LDTX_RECT_R`) and every opcode whose handler the front-end has no name for used to
+decline the whole task. They now run on the interpreter, one command at a time (`f3_cmd_interp`, `hle_f3dex2.c`): the loop hands the task over at the command's handler, exactly as it does for the
+outermost `G_ENDDL` and for `G_LOAD_UCODE` (the registers the loop head leaves: k0, k1, s6, s7, t9 / t8 the command, t4 its opcode, t3 the handler), the interpreter runs to the next command fetch
+(`head` + 4), and the loop takes k0 / k1 / s6 / s7 back and re-reads which overlay IMEM holds. Nothing of the command is modelled, so nothing can differ; what the native code must guarantee is the state the
+handler starts from:
+
+- The lean mode keeps no copy of the display list in DMEM: the current 168-byte chunk is copied to the input buffer first, and only then is the handler's address read from the jump table (S2DEX's
+  entries of the undefined opcodes lie inside that buffer, so the microcode jumps by what the list holds there).
+- The overlay the microcode would have in IMEM is loaded before the hand-over (the loop's existing code for a hand-over).
+- Everything else S2DEX keeps in DMEM is what the native handlers write, byte for byte (they are held to that by the equivalence gates).
+
+The build record opts in to the unknown-opcode part (`f3dex2_build.unk_interp`, set by the five S2DEX builds and copied to a derived one). F3DEX2 itself does not: its lean mode reads vertices from RDRAM, so
+an unknown handler could find DMEM other than the microcode left it.
+
+V-Rally Edition 99 (S2DEX fifo 2.06 `5f33`: 556 of its 565 S2DEX tasks declined at 0xd9, then at 0xd7) and Doraemon 2 (its F3DEX 2.05 host loads S2DEX; 289 of 768 tasks declined at `LDTX_SPRITE`,
+which were 81 % of its graphics RSP time) run every task but the first natively. Mutations 585 .. 588 (testing.md).

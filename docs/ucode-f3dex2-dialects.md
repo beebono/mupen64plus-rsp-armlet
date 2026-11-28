@@ -214,3 +214,28 @@ The triangle code ORs the geometry mode's low byte into a command byte that alre
 The text is a reference of the C derivation (`derive_refs.c`); a derived build has no `plight` (the record does not carry it), so the bit declines there.
 
 Without the pass (the bit declined), 8 % of Turok 2's tasks and 67 % of South Park's ran on the JIT. With it, all but the first task of each game run natively (testing.md, "Turok 2 engine").
+
+## 10. Six more records, the texture-enable bit, the ring window (2026-11-28)
+
+**Records.** Texts of the retail sweep whose derivation is EXACT (one NEAR) were waiting for a latch, or ran only the command kinds a latch had validated. Registered with the derivation's record:
+
+| build | id (load key) | games | from |
+|---|---|---|---|
+| `l_b_ex2_205n` F3DEX.NoN 2.05 | `139348abec82dead` | Carmageddon 64, Extreme-G XG2, NFL Quarterback Club 2000 / 2001 | 2.06 with `clip204`, reject mask 0x70b0 |
+| `l_b_ex2_205` F3DEX 2.05 | `97989ee9c10ef7ad` | Chameleon Twist 2, NBA Jam 2000, NFL Blitz, Nushi Zuri 64, V-Rally Edition 99, Doraemon 2 | the same, mask 0x7070 (section 7's text) |
+| `l_b_ex2_206n` F3DEX.NoN 2.06 | `f8d3b2039771caa8` | Rally '99, Rally Challenge 2000, Big Mountain 2000, Snow Speeder | 2.06, mask 0x70b0 |
+| `l_b_ex2_203n` F3DEX.NoN 2.03 | `4ecfff3f7a5e1dae` | Starshot | F-Zero X's 2.03, mask 0x70b0 (its probe had failed: registered, it is identical to ref) |
+| `l_b_zex_208j` F3DZEX.NoN 2.08J | `c9d913532a419fbf` | Doubutsu no Mori | Paper Mario's with `bz_w`, mask 0x70b0 |
+| `l_b_rej_205` F3DLX.Rej 2.05 (`hle_rej.c`) | `36a7d41b9a40a4ab` (`36f10dc3aeaafe57`) | Mario Party, All-Star Baseball 2000 / 2001, F-Zero X (Europe); loaded by the 2.05 / 2.06 .NoN games above | 2.03's layout without `REJ_LIT_LX` |
+
+The hosts whose tasks end in a text they load carry that text's dead ranges too (`l_dead_ex2_ld`: the Rej display list buffer from 0x910; `l_dead_ex2_ld2`: S2DEX's state and buffers as well).
+
+**Geometry mode bit 0x2.** Extreme-G XG2 sets the F3D-era G_TEXTURE_ENABLE in every list, and the guard declined 475 of 640 tasks ("geometry mode bits the build does not define"). The text reads the
+geometry word in five places: G_GEOMETRYMODE itself; G_VTX (`lhu`: the upper half); the culling table index (byte 2); and the triangle setup, which tests bit 21 (`sll 10`), bit 2 and bit 0 and ORs the
+low byte into the command id (`ori t3, a2, 0xc8 ; or t3, t3, t1`). The texture block goes by `t1`, the G_TEXTURE byte, alone. So bit 1 changes the command id and nothing else, and `fx2_tri_prepare`
+builds the id the same way (`g | 0xc8 | tex`): `geom_def()` now includes it (mutation 584).
+
+**The ring window.** Doubutsu no Mori's lists end a few commands in front of the RDP output ring (list 0x175470, ring from 0x1754a0), so the 168-byte refill reaches into it and the refill's check
+declined 216 of 768 tasks, the heavy ones (74 % of its graphics RSP time). The check exists because a command read from inside the ring would be bytes the compare does not care about; the commands
+behind the list's G_ENDDL are never run. Now a window that starts inside the ring declines as before; one that only reaches into it arms a check of each command's own address until the next refill
+(`f3.ring_arm`, mutations 589 / 590).

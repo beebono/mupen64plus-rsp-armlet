@@ -273,3 +273,10 @@ The two differ as F3DLX.Rej 1.21 and 1.23 do (the start-up, one `addi a0, t0, 0`
 - **`G_CULLDL`**: the numbers times 8, step 16. **`G_BRANCH_Z`**: the record at `(w0 << 3) & 0xfff`, its z word at +4. **`G_MODIFYVTX`**: the record of `w0 * 8`, the field offset `^ 0x18` as in section 11.
 
 Registered (`l_lprej123`, `l_lprej121` in `f3dex.c`) and references of the derivation (a derived build takes `lp` with the primary reference's Rej words). Testing: docs/testing.md, "F3DLP.Rej".
+
+## 13. F3DLX.Rej fifo 2.05 (2026-11-28)
+
+`36a7d41b9a40a4ab` (Mario Party, All-Star Baseball 2000 / 2001, Ken Griffey Jr.'s Slugfest, F-Zero X Europe; under the load key `36f10dc3aeaafe57` the text that the F3DEX.NoN 2.05 / 2.06 games load:
+NFL Quarterback Club 2000 / 2001, Rally '99, Rally Challenge 2000, Big Mountain 2000, Snow Speeder, NBA Jam 2000) derived NEAR from 2.03 and ran through the `near_run` latch, late and not at all as a
+loaded text. It is registered (`l_b_rej_205`): 2.03's layout with the lighting loop of the later builds (`l_lay_rej_fifo205`: `REJ_YQ` without `REJ_LIT_LX`), the handlers at 0x4c4 (G_VTX), 0x76c / 0x770
+(triangles), 0xc48, 0xc0c, 0xc30. Results in testing.md ("F3DEX2-side registrations").

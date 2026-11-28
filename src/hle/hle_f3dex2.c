@@ -192,7 +192,9 @@ static void do_mtx_mul_mvp(struct f3 *f, uint32_t w0)
 static inline unsigned first_slot(unsigned first, unsigned i) { return (first + F2_VSTRIDE * i - 0x420) / F2_VSTRIDE; }
 
 /* the geometry mode bits the build gives a meaning to (the point-light builds: also 0x80, which the triangle code ORs into a command byte that has it already) */
-static inline uint32_t geom_def(const struct f3 *f) { return f2L->geom_def | (f->b->plight ? 0x80u : 0); }
+/* bit 0x2 (the F3D-era G_TEXTURE_ENABLE, which Extreme-G XG2 still sets): the triangle code ORs the mode's low byte into the command id (`ori t3, a2, 0xc8`), as fx2_tri_prepare does, and tests
+ * nothing else of it: the texture block goes by the G_TEXTURE byte, the vertex code reads the upper half, the culling table byte 2 */
+static inline uint32_t geom_def(const struct f3 *f) { return f2L->geom_def | (f->b->plight ? 0x80u : 0) | MUT(584, 0x2u, 0u); }
 
 /* The point-light pass of the Turok 2 engine's F3DEX.NoN fifo 2.05 (its G_VTX at 0x624 .. 0x6dc): per channel C = colour << 7; for each of the 8 lights at 0x250 + 16 k (x y z, colour bytes at +6 .. +9,
  * +10 radius with bit 15 = off, +12 scale) whose bit 15 is clear, d = |Lx - X| + |Ly - Y| + |Lz - Z| against the integer clip coordinates (each sum saturating), f = |min(d - r, 0)| x scale (VMUDN, low half),
@@ -249,8 +251,11 @@ static int cmd_vtx(struct f3 *f)
         return hle_decline(t, "G_VTX with an unusual count");
     if (lit && hle_cmd(t, LATCH_K_LIT))
         return HLE_DECLINE;
-    if (MUT(224, hle_dm32(t, F2_GEOM) & ~geom_def(f), 0))        /* (as for the triangles, tri_consts) */
-        return hle_decline(t, "geometry mode bits the build does not define");
+    if (MUT(224, hle_dm32(t, F2_GEOM) & ~geom_def(f), 0)) {      /* (as for the triangles, tri_consts) */
+        static char why[80];
+        snprintf(why, sizeof why, "geometry mode bits the build does not define (%08x)", (unsigned)(hle_dm32(t, F2_GEOM) & ~geom_def(f)));
+        return hle_decline(t, why);
+    }
     if (MUT(221, ((w0 & 0xfff) > 0x40 || (w0 & 1) || (w0 & 0xfff) < 2 * n || (w0 & 0xf00000)), 0))
         return hle_decline(t, "G_VTX with an unusual end index");
     if (lit && f2L->no_lit) {
@@ -804,6 +809,23 @@ static int f3_resume(struct hle_task *t, const struct f3dex2_build *b, struct hl
     return rc;
 }
 
+/* A command the front-end has no native code for runs on the microcode's own handler: the loop hands the task to the interpreter at the handler (as it does for the outermost G_ENDDL and for
+ * G_LOAD_UCODE), which runs to the next command fetch; the loop then takes the registers back and goes on. The lean mode puts the display list chunk where the handler reads its command. */
+int f3_cmd_interp(struct f3 *f)
+{
+    struct hle_task *t = f->t;
+    if (f->lean) {
+        if (MUT(585, 1, 0))
+            memcpy(&t->dmem[F2_IN >> 2], t->rdram + ((f->k0 - F2_IN_REFILL) & 0x7ffff8), F2_IN_REFILL);
+        hle_st32(t, F2_IN_END + f->k1 - 8, f->w0);
+        hle_st32(t, F2_IN_END + f->k1 - 4, f->w1);
+    }
+    f->ho_pc = hle_dm16(t, JUMP_TABLE + 2 * (int)(int8_t)(f->w0 >> 24)) & 0xfff;      /* (after the buffer: S2DEX's table entries of the undefined opcodes lie in it) */
+    f->ho_cmd = 1;
+    f->ho_req = 1;
+    return HLE_OK;
+}
+
 static int run_loop(struct f3 *f, int *handover)
 {
     struct hle_task *t = f->t;
@@ -821,8 +843,15 @@ static int run_loop(struct f3 *f, int *handover)
             return hle_decline(t, f->bad);
         if (f->k1 == 0) {                               /* the loop head found the buffer empty: refill */
             refill(f);
-            if (MUT(243, ring_hit(f, f->k0 - F2_IN_REFILL, F2_IN_REFILL), 0))
-                f->bad = "the display list is inside the RDP output ring";
+            /* the refill reads 168 bytes whatever the list's length: a list that ends just in front of the ring (Doubutsu no Mori's) has the ring's first bytes in the buffer, behind its G_ENDDL.
+             * Only a command that is itself in the ring would read what the compare does not care about: the window's start inside the ring declines at once, else each command of this window is checked */
+            f->ring_arm = 0;
+            if (MUT(243, ring_hit(f, f->k0 - F2_IN_REFILL, F2_IN_REFILL), 0)) {
+                if (MUT(589, ring_hit(f, f->k0 - F2_IN_REFILL, 8), 1))
+                    f->bad = "the display list is inside the RDP output ring";
+                else
+                    f->ring_arm = 1;
+            }
             continue;
         }
         if (f->lean) {
@@ -832,6 +861,8 @@ static int run_loop(struct f3 *f, int *handover)
             f->w0 = w0 = hle_dm32(t, F2_IN_END + f->k1);
             f->w1 = w1 = hle_dm32(t, F2_IN_END + 4 + f->k1);
         }
+        if (f->ring_arm && MUT(590, ring_hit(f, f->k0 + f->k1, 8), 0))
+            return hle_decline(t, "the display list is inside the RDP output ring");
         f->polls++;
         f->k1 += 8;
         kd = f->kind[w0 >> 24];
@@ -1061,6 +1092,12 @@ static int run_loop(struct f3 *f, int *handover)
                 }
                 break;
             }
+            if (MUT(588, b->unk_interp, 0)) {     /* (an undefined opcode too: whatever its table entry leads to is what the microcode runs) */
+                (void)f3_cmd_interp(f);
+                f->ho_req = 0;
+                *handover = 1;
+                return HLE_OK;
+            }
             static char why[8][48];
             static unsigned wn;
             char *w = why[wn++ & 7];
@@ -1275,14 +1312,14 @@ static int f3dex2_run(struct hle_task *t, const struct hle_ucode *u)
         c.r[HLE_REG_T4] = (uint32_t)((int32_t)f.w0 >> 24);
         c.r[HLE_REG_T3] = f.ho_pc;
         c.pc = f.ho_pc;
-        if (f.ho_pc != 0xfac)
+        if (f.ho_pc != 0xfac && !f.ho_cmd)
             break;
         /* G_LOAD_UCODE: the stub of the microcode that is loaded now (overlay 0, IMEM 0) flushes the RDP buffer, saves the position in the display list (OSTask.data_ptr, DMEM 0xff0) and the text address
          * (0xfd0), copies 3912 bytes of text to IMEM 0x80 and the data segment (G_RDPHALF_1's word, 0xd8, the size in w0) to DMEM 0x180 .. , and starts the new text at 0x80, which runs its initialisation
          * (including the overlay descriptors: text address added) up to its first command fetch. What the microcode carries across is what that code does not write: DMEM below 0x180 (the matrices and
          * viewport of F3DEX2, the RDP state words at 0xc0 .. 0xd8, the FIFO pointer, the segment table, the display list stack and its depth, OSTask) and above the data it loads, IMEM outside the text, the
          * SP / DPC registers and RDRAM; the registers k0 / k1 / s6 / s7 are the new microcode's own, from its initialisation. The loop then takes the new build over (f3_bind). */
-        c.stop_pc = MUT(255, f.nb->head, f.b->head) + 4;   /* the reloaded microcode starts again: run its initialisation up to the first fetch */
+        c.stop_pc = (f.ho_cmd ? f.b->head : MUT(255, f.nb->head, f.b->head)) + 4;   /* the reloaded microcode starts again: run its initialisation up to the first fetch (f3_cmd_interp: the handler, to the next fetch) */
         rc = hle_rsp_run(t, &c);
         if (rc != HLE_STOP)
             return rc;
@@ -1295,6 +1332,14 @@ static int f3dex2_run(struct hle_task *t, const struct hle_ucode *u)
         f.k1 = c.r[HLE_REG_K1];
         f.s6 = c.r[HLE_REG_S6];
         f.s7 = c.r[HLE_REG_S7];
+        if (f.ho_cmd) {                                 /* one command ran on its handler: the same build goes on; IMEM holds the overlay the handler left */
+            f.ho_cmd = 0;
+            f.polls++;
+            f.ho_pc = f.b->enddl;
+            if (MUT(586, 1, 0))
+                f.ov = f.ov0 = overlay_match(t, DESC_CLIP) ? OV_CLIP : overlay_match(t, DESC_LIGHT) ? OV_LIGHT : OV_UNKNOWN;
+            continue;
+        }
         f.polls += MUT(249, 1, -(int)f.polls + 1);      /* (the count of SP_STATUS polls is the task's, not the build's: the JIT halts at 32767 of them whichever microcode makes them; the reloaded one polls once more before the first command) */
         if (f.nb != f.b) {
             t->switched = 1;

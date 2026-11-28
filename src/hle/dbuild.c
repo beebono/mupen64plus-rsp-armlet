@@ -458,6 +458,7 @@ int dbuild_make(struct dbuild *d, uint64_t text_id, const struct derive_result *
         d->ext[k][1] = 0;
         d->b.ext = (const uint16_t (*)[2])d->ext;
         d->b.ext_cmd = pb->ext_cmd;
+        d->b.unk_interp = pb->unk_interp;
     } else {
         d->b.ext = NULL;
         d->b.ext_cmd = NULL;

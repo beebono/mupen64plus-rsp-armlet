@@ -36,6 +36,12 @@ static const struct f2_layout l_lay_rej_fifo203 __attribute__((unused)) = {
     .fog_mul = 0x1e0, .fog_ofs = 0x1e2, .texture = 0x1e4, .tex_scale_s = 0x1e8, .tex_scale_t = 0x1ea, .geom = 0x1ec, .mvp_valid = 0x1d9, .lights_valid = 0x1dc, .lights_size = 0x1dd,
     .light_raw = 0x1f8, .light_base = 0x200, .tg = 0x1d0, .light_scale = 0x1ce, .light_scale_zex = 0x1ce, .vtab = 0x380, .clipmask = 0, .culltab = 0x402, .in = 0x910, .in_end = 0x9b8,
     .jump_table = 0x36e, .mw_max = 14, .geom_def = F2_GEOM_DEF, .movemem_tab = 0x2f0, .moveword_adj = 10238, .desc_light = 0x2e0, .desc_clip = 0x2e8, .out_bytes = 592, .out_toggle = 0x300, .rej_flags = REJ_YQ | REJ_LIT_LX };
+/* F3DLX.Rej 2.05 (Mario Party, All-Star Baseball 2000; the text the F3DEX.NoN 2.05 / 2.06 games load): 2.03's state with the lighting loop of the later builds (no REJ_LIT_LX) */
+static const struct f2_layout l_lay_rej_fifo205 __attribute__((unused)) = {
+    .mv = 0x00, .p = 0x40, .mvp = 0x80, .persp_norm = 0xdc, .viewport_scale = 0xe0, .viewport_trans = 0xe8, .clip_ratio = 0x186, .const31 = 0x1b0, .const30 = 0x1c0,
+    .fog_mul = 0x1e0, .fog_ofs = 0x1e2, .texture = 0x1e4, .tex_scale_s = 0x1e8, .tex_scale_t = 0x1ea, .geom = 0x1ec, .mvp_valid = 0x1d9, .lights_valid = 0x1dc, .lights_size = 0x1dd,
+    .light_raw = 0x1f8, .light_base = 0x200, .tg = 0x1d0, .light_scale = 0x1ce, .light_scale_zex = 0x1ce, .vtab = 0x380, .clipmask = 0, .culltab = 0x402, .in = 0x910, .in_end = 0x9b8,
+    .jump_table = 0x36e, .mw_max = 14, .geom_def = F2_GEOM_DEF, .movemem_tab = 0x2f0, .moveword_adj = 10238, .desc_light = 0x2e0, .desc_clip = 0x2e8, .out_bytes = 592, .out_toggle = 0x300, .rej_flags = REJ_YQ };
 /* Resident Evil 2's F3DEX.Rej 2.06: the screen y is not rounded (no REJ_YQ), the lighting is another one */
 static const struct f2_layout l_lay_rej_fifo206 __attribute__((unused)) = {
     .mv = 0x00, .p = 0x40, .mvp = 0x80, .persp_norm = 0xdc, .viewport_scale = 0xe0, .viewport_trans = 0xe8, .clip_ratio = 0x186, .const31 = 0x1b0, .const30 = 0x1c0,

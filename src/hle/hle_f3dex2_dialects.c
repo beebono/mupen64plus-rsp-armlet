@@ -106,4 +106,37 @@ static const struct hle_dead_range l_dead_turok[] = { F3DEX2_DEAD_RANGES, { 0x2d
 HLE_UCODE(l_turok) = { .id = 0x7847866d95f40933ull, .name = "F3DEX.NoN fifo 2.05 (Turok 2, Turok 3, Turok: Rage Wars, Armorines, South Park)", .fam = &f3dex2_fam, .fam_data = &l_b_turok,
     .ring_off = 0xfe8, .dead = l_dead_turok, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
+/* Texts of the retail sweep that derive EXACT (docs/ucode-derive.md; registered 2026-11-28 so that they run from the first task and on every command, not only on what a latch has validated).
+ * The records are the derivation's: 2.06's commands with the flags the text decides. */
+/* their tasks may end in a text they load (F3DLX.Rej 2.03 / 2.05: its display list buffer begins 0x10 lower; S2DEX 2.05: its state and buffers), whose dead ranges are theirs too
+ * (the equivalence shim masks by the ucode a task starts with) */
+static const struct hle_dead_range l_dead_ex2_ld[] = { F3DEX2_DEAD_RANGES, { 0x910, 0x920 } };
+static const struct hle_dead_range l_dead_ex2_ld2[] = { F3DEX2_DEAD_RANGES, { 0x910, 0x920 }, { 0x418, 0x890 }, { 0x8c0, 0xc90 } };
+#define EX2_LD .ring_off = 0xfe8, .dead = l_dead_ex2_ld, .n_dead = sizeof(l_dead_ex2_ld) / sizeof(l_dead_ex2_ld[0])
+#define EX2_LD2 .ring_off = 0xfe8, .dead = l_dead_ex2_ld2, .n_dead = sizeof(l_dead_ex2_ld2) / sizeof(l_dead_ex2_ld2[0])
+static const struct f3dex2_build l_b_ex2_205n = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7ac, .tri2 = 0x7a4, .vtx = 0x4e8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc6c, .culldl = 0xc2c, .branchz = 0xc54, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x70b0, .load_key = 0xe72e59bba43c0541ull };
+HLE_UCODE(l_ex2_1393) = { .id = 0x139348abec82deadull, .name = "F3DEX.NoN 2.05 (Carmageddon 64, Extreme-G XG2, NFL Quarterback Club 2000 / 2001)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_205n, EX2_LD };
+static const struct f3dex2_build l_b_ex2_205 = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7ac, .tri2 = 0x7a4, .vtx = 0x4e8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc6c, .culldl = 0xc2c, .branchz = 0xc54, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x7070, .load_key = 0x9a8102d791623c41ull };
+HLE_UCODE(l_ex2_9798) = { .id = 0x97989ee9c10ef7adull, .name = "F3DEX 2.05 (Chameleon Twist 2, NBA Jam 2000, NFL Blitz, Nushi Zuri 64, V-Rally Edition 99)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_205, EX2_LD2 };
+static const struct f3dex2_build l_b_ex2_206n = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7b4, .tri2 = 0x7ac, .vtx = 0x4f0,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc74, .culldl = 0xc34, .branchz = 0xc5c, .zex = 1, .bz_z = 1, .reject_mask = 0x70b0, .load_key = 0xacd169b25cb06f94ull };
+HLE_UCODE(l_ex2_f8d3) = { .id = 0xf8d3b2039771caa8ull, .name = "F3DEX.NoN 2.06 (Rally Challenge 2000, Big Mountain 2000)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_206n, EX2_LD };
+static const struct f3dex2_build l_b_ex2_203n = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x794, .tri2 = 0x78c, .vtx = 0x4e8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc54, .culldl = 0xc14, .branchz = 0xc3c, .gen204 = 1, .clip204 = 1, .zex = 1, .reject_mask = 0x70b0, .load_key = 0x150c9a0407abff96ull };
+HLE_UCODE(l_ex2_4ecf) = { .id = 0x4ecfff3f7a5e1daeull, .name = "F3DEX.NoN 2.03 (Starshot)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_203n, EX2_LD };
+/* (the last word of a light slot, + 0x14: lanes the light setup stores along with the transformed direction and nothing reads; they differ from the JIT's where the setup ran on other vector
+ * leftovers. Proven by the poison run of Doubutsu no Mori, docs/testing.md) */
+#define ZEX_J_L(k) { 0x214 + 0x18 * (k), 0x218 + 0x18 * (k) }
+static const struct hle_dead_range l_dead_zex_208j[] = { F3DEX2_DEAD_RANGES, ZEX_J_L(0), ZEX_J_L(1), ZEX_J_L(2), ZEX_J_L(3), ZEX_J_L(4), ZEX_J_L(5), ZEX_J_L(6), ZEX_J_L(7) };
+static const struct f3dex2_build l_b_zex_208j = {
+    .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0xa44, .tri2 = 0xa3c, .vtx = 0x780,
+    .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xf08, .culldl = 0xec8, .branchz = 0xef0, .bz_w = 1, .reject_mask = 0x70b0, .load_key = 0x3142cd005ff99d95ull };
+HLE_UCODE(l_zex_c9d9) = { .id = 0xc9d913532a419fbfull, .name = "F3DZEX.NoN 2.08J (Doubutsu no Mori)", .fam = &f3dex2_fam, .fam_data = &l_b_zex_208j, .ring_off = 0xfe8, .dead = l_dead_zex_208j, .n_dead = sizeof(l_dead_zex_208j) / sizeof(l_dead_zex_208j[0]) };
+
 #endif

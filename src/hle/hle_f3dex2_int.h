@@ -44,6 +44,7 @@ struct f3dex2_build {
     const struct f2_pcs *pcs;       /* the handlers of the commands below 0x170 when they are not at the standard pcs (S2DEX), or NULL */
     const uint16_t (*ext)[2];       /* dialect commands: { handler pc, kind (>= K_EXT) } pairs ending in { 0xffff, 0 }, run by ext_cmd */
     int (*ext_cmd)(struct f3 *f, unsigned kind);
+    uint8_t unk_interp;             /* a command whose handler the front-end does not know runs on that handler (f3_cmd_interp) instead of declining the task: S2DEX, whose lean mode keeps all of DMEM but the input buffer */
 };
 
 /* The handlers below 0x170 sit at the same pcs in all the builds: the display list stack, the state words the other handlers read, the other-mode registers */
@@ -91,10 +92,12 @@ struct f3 {
     uint32_t uc0;                   /* the address of the text this run is for: OSTask.ucode at the start, the text address of the last G_LOAD_UCODE that switched builds */
     const struct hle_ucode *nu;     /* the hle_ucode of nb (its gate: hle_bind at the switch) */
     const struct f3dex2_build *nb;  /* the build a G_LOAD_UCODE that was handed to the interpreter loads (b: the same text), taken over when the reloaded microcode reaches its first command fetch */
+    int ho_cmd;                     /* the hand-over is one command (f3_cmd_interp): the interpreter runs its handler to the next command fetch and the loop goes on with the same build */
     unsigned ho_pc;                 /* where the interpreter takes over when the loop hands the task back: the G_ENDDL handler, or 0xfac (G_LOAD_UCODE) */
     uint16_t wval;
     unsigned ncmd;
     uint32_t total;
+    int ring_arm;                   /* the last refill's 168 bytes reach into the RDP output ring (a list that ends just in front of it): every command's address is checked until the next refill */
     const char *bad;                /* a reason to decline found where the function could not return one (checked at the head of the loop) */
 };
 
@@ -118,6 +121,7 @@ int f3_store_unmodelled(const struct f3 *f, unsigned a, unsigned len);   /* a st
 void f3_overlay_load(struct f3 *f, int which);
 void f3_do_dl(struct f3 *f, uint32_t w0, uint32_t w1);
 int f3_enddl(struct f3 *f);                         /* G_ENDDL's effect for a dialect's command (f->ho_req set when it was the outermost list's) */
+int f3_cmd_interp(struct f3 *f);                    /* the current command on the microcode's own handler (the interpreter), for what a dialect has no native code for; sets f->ho_req */
 int f3_branch(struct f3 *f, uint32_t addr);         /* a branch to the segment address `addr`, no stack */
 
 /* after a command that wrote to the buffer (the build's flush entry: a "safe" build writes a pipe sync first) */
