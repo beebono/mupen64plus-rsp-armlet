@@ -17,6 +17,8 @@ The short version: a Rej text is the **F3DEX2 skeleton** (command loop, the stat
 | F3DLX.Rej fifo 2.03 | `7de803fdbd8fb8b0` | `e3a5e6fee8c43368` | F-Zero X (10 % of its tasks) | 0x18c | 0x4a0 | 0x748 / 0x74c | 0xc24 / 0xbe8 / 0xc0c | 0x1b8 | two 592-byte buffers | `l_lay_rej_fifo203` |
 | F3DFLX.Rej fifo 2.03F | `c750be26762c28b0` | `f48949acd3c468d8` | F-Zero X (38 %, and the end of the rest) | 0x18c | 0x45c | 0x704 / 0x708 | 0xbd4 / 0xb98 / 0xbbc | 0x1b8 | two 512-byte buffers | `l_lay_rej_flx` |
 | F3DEX.Rej fifo 2.06 | `95129dc7d307dd43` | `08322d13b3ad88cf` | Resident Evil 2 | 0x18c | 0x4c4 | 0x740 / 0x744 | 0xc60 / 0xc24 / 0xc48 | 0x1b8 | two 592-byte buffers | `l_lay_rej_fifo206` |
+| F3DEX.Rej fifo 2.07 | `5725098087742e59` | `7fbb10a9e6044dd5` | Super Bowling (Japan) | 0x18c | 0x4c4 | 0x740 / 0x744 | 0xc64 / 0xc28 / 0xc4c | 0x1b8 | two 592-byte buffers | `l_lay_rej_fifo207` |
+| F3DEX.Rej fifo 2.08 | `23cb9e8557a7c74e` | `5553af6c0f764964` | ECW Hardcore Revolution, WWF Attitude, Super Bowling (USA), V-Rally Edition 99 (USA) | 0x194 | 0x4cc | 0x748 / 0x74c | 0xc6c / 0xc30 / 0xc54 | 0x1c0 | two 592-byte buffers | `l_lay_rej_fifo207` |
 
 The handlers below 0x170 and 0x1d0 .. 0x258 are F3DEX2's, at F3DEX2 2.08's pcs in the 2.08 text (head 0x194, copy 0x210, sync 0x214, segcopy 0x220, `G_RDPSETOTHERMODE` 0x240, `G_SETSCISSOR` 0x24c, geometry 0x1d8, enddl 0x1ec, half2
 0x200, mtx 0x0f0) and at the 2.04 generation's pcs in the others (0x18c, 0x208, ... : [ucode-f3dex2-dialects.md](ucode-f3dex2-dialects.md) section 5). Their jump tables are at 0x36e (0x30e in F3DFLX) and have the opcodes 0x01 .. 0x07 and 0x08 (nothing) in F3DEX2's places.
@@ -280,3 +282,15 @@ Registered (`l_lprej123`, `l_lprej121` in `f3dex.c`) and references of the deriv
 NFL Quarterback Club 2000 / 2001, Rally '99, Rally Challenge 2000, Big Mountain 2000, Snow Speeder, NBA Jam 2000) derived NEAR from 2.03 and ran through the `near_run` latch, late and not at all as a
 loaded text. It is registered (`l_b_rej_205`): 2.03's layout with the lighting loop of the later builds (`l_lay_rej_fifo205`: `REJ_YQ` without `REJ_LIT_LX`), the handlers at 0x4c4 (G_VTX), 0x76c / 0x770
 (triangles), 0xc48, 0xc0c, 0xc30. Results in testing.md ("F3DEX2-side registrations").
+
+## 14. F3DEX.Rej fifo 2.07 and 2.08 (2026-11-28)
+
+Both are the 2.06 text (2.08: the front 8 bytes further on, F3DEX2 2.08's pcs) with the constants at 0x1c0 laid out as in the 2.08 generation (`7ffc 1400 1000 0100 fff0 fff8 0010 0020`) and three changes in
+the edge setup, `REJ_T208`:
+
+- the reciprocal is scaled by 0x20 (lane 7 of 0x1c0) for 8, and dx by 0x1000 (lane 2) for 0x4000: `rej_tri_in.rcp_k` / `dx_k` are read from those lanes;
+- the x at the top of the two upper edges is computed from the gradients with the fraction's low three bits cleared (`vand` with 0xfff8, lane 5), as F3DEX2 2.08 does; the gradients in the command are not masked.
+
+There is still no clamp on the gradients. The other 16 changed words read the same constants from their new lanes. **The lighting is the xbus 2.08 text's word for word** (section 6.1; the setup's scale in
+lane 3, `light_scale` 0x1c6), so these two light (`no_lit` is 2.06's alone); Super Bowling lights two thirds of its Rej tasks. Its tasks also load F3DEX 2.07 / 2.08 and come back, which leaves that text's
+clip lists at 0x3d0 .. 0x3f8: dead here (`l_dead_rej_207`, with the light slots' padding bytes; `ARMLET_DMEM_POISON`). The derivation votes the bit like the others (bit 7, owned by the triangle setup).

@@ -111,11 +111,12 @@ static void fx_clip(const struct f3dex_vctx *c, const struct f3dex_vtx *const v[
 /* ---- the builds ------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
 enum { OV_TEXT = 0, OV_CLIP = 1, OV_LIGHT = 2 };   /* what is in the overlay window: the text image (stubs that load the others), the clipper, the lighting code */
 
+#define TEXA_KEEP 40                    /* F3DTEX/A: the bytes of the output buffer its 40-byte command can send unwritten */
 #define STAGE_MAX 4096                  /* bytes staged before a sync */
 
 /* the command kinds: what a handler pc of the build's tables is (classify) */
 enum { K1_BAD = 0, K1_NOP0, K1_NOP, K1_MTX, K1_MOVEMEM, K1_VTX, K1_DL, K1_LOADUC, K1_BRANCHZ, K1_TRI2, K1_MODVTX, K1_HALF2, K1_HALF1, K1_PERSP, K1_QUAD, K1_CLRGEOM, K1_SETGEOM, K1_ENDDL,
-       K1_OML, K1_OMH, K1_TEXTURE, K1_MOVEWORD, K1_POPMTX, K1_CULLDL, K1_TRI1 };
+       K1_OML, K1_OMH, K1_TEXTURE, K1_MOVEWORD, K1_POPMTX, K1_CULLDL, K1_TRI1, K1_TEXA, K1_TEXB };
 
 struct f3dex_task {
     struct hle_task *t;
@@ -258,6 +259,9 @@ static int out_chunk(struct f3dex_task *f, const uint8_t *cmd, unsigned n)
         memcpy(&x, cmd + i, 4);
         f->stage[w + (i >> 2)] = __builtin_bswap32(x);       /* (little-endian hosts: the command bytes are big-endian) */
     }
+    if (f->b->texa)                                         /* (F3DTEX/A reads the buffer's head back: tex_keep) */
+        for (i = 0; i < n && i < TEXA_KEEP; i++)
+            hle_st8(f->t, f->L->outbuf + i, cmd[i]);
     return HLE_OK;
 }
 
@@ -336,6 +340,10 @@ static int emit8(struct f3dex_task *f, uint32_t w0, uint32_t w1)
             return HLE_DECLINE;
         f->stage[w] = w0;
         f->stage[w + 1] = w1;
+        if (f->b->texa) {
+            hle_st32(f->t, f->L->outbuf, w0);
+            hle_st32(f->t, f->L->outbuf + 4, w1);
+        }
         dlx_publish(f);
         return HLE_OK;
     }
@@ -720,6 +728,8 @@ static unsigned classify(const struct f3dex1_build *b, int cls0, unsigned h)
     unsigned k;
     if (h == b->pc[F1PC_nop])
         return cls0 ? K1_NOP0 : K1_NOP;
+    if (!cls0 && b->texa && (h == b->texa || h == b->texb))
+        return h == b->texa ? K1_TEXA : K1_TEXB;
     for (k = F1PC_mtx; k < F1_NPC; k++)
         if (b->pc[k] && h == b->pc[k]) {
             unsigned kd = kind_of_pc[k];
@@ -1273,6 +1283,31 @@ static int f3dex_run(struct hle_task *t, const struct hle_ucode *u)
                 break;
             }
             case K1_POPMTX: cmd_popmtx(&f); break;
+            case K1_TEXA: {                                 /* F3DTEX/A 0xb5: SETTIMG (RGBA16, the segment address), SETTILE 7, LOADSYNC, LOADBLOCK, PIPESYNC; the sync commands' operand bytes are not written */
+                uint8_t o[40];
+                uint32_t a = seg(&f, w1);
+                unsigned i;
+                static const uint8_t head[16] = { 0x3d, 0x10, 0, 0, 0, 0, 0, 0, 0x35, 0x10, 0, 0, 0x07, 0, 0, 0 };
+                for (i = 0; i < 40; i++)
+                    o[i] = hle_dm8(t, L->outbuf + i);
+                memcpy(o, head, 16);
+                o[4] = (uint8_t)(a >> 24); o[5] = (uint8_t)(a >> 16); o[6] = (uint8_t)(a >> 8); o[7] = (uint8_t)a;
+                o[16] = 0x26; o[17] = MUT(711, 0x27, 0x26);
+                o[24] = 0x33; o[25] = o[26] = o[27] = 0;
+                o[28] = 0x27; o[29] = (uint8_t)(w0 >> 16); o[30] = (uint8_t)(w0 >> 8); o[31] = (uint8_t)w0;
+                o[MUT(712, 32, 33)] = 0x27;
+                if (emit_bytes(&f, o, 40, 0) != HLE_OK)
+                    return HLE_DECLINE;
+                break;
+            }
+            case K1_TEXB: {                                 /* F3DTEX/A 0xbe: SETTILE (w1's top byte << 9 into the word) and SETTILESIZE from the low 24 bits of w0 and w1, one chunk */
+                uint32_t x = 0x35400000u | (w1 >> 24) << MUT(713, 9, 8);
+                uint8_t o[16] = { (uint8_t)(x >> 24), (uint8_t)(x >> 16), (uint8_t)(x >> 8), (uint8_t)x, 0, (uint8_t)(w0 >> 16), (uint8_t)(w0 >> 8), (uint8_t)w0,
+                                  0x32, 0, 0, 0, 0, (uint8_t)(w1 >> 16), (uint8_t)(w1 >> 8), (uint8_t)w1 };
+                if (emit_bytes(&f, o, 16, 0) != HLE_OK)
+                    return HLE_DECLINE;
+                break;
+            }
             case K1_CULLDL: {                               /* culled when some clip-flag bit is set in all the vertices of the range */
                 uint32_t acc = f.fx->reject_mask;
                 unsigned guard = 0;
@@ -1398,6 +1433,9 @@ static const struct f3dex1_build l_b_lx095 = { .fx = { 0x7070, 0, 1, &l_lay_095 
 static const struct f3dex1_build l_b_lx121 = { .fx = { 0x7070, 0, 1, &f3dex_lay_std },                 /* F3DLX 1.21 */
     .pc = { 0x058, 0x09c, 0x580, 0x6fc, 0x3b8, 0x70c, 0xf80, 0x2f0, 0x1dc, 0x32c, 0x348, 0x340, 0, 0, 0x318, 0x308, 0x2d0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0x2b0, 0x1b4 },
     .culldl_off = 0, .load_key = 0x7fbe76cb59dbef39ull };
+static const struct f3dex1_build l_b_lx122 = { .fx = { 0x7070, 0, 1, &f3dex_lay_std, .flat_a = MUT(717, 1, 0) },    /* F3DLX 1.22: 1.21's pcs; flat shading keeps each vertex's alpha */
+    .pc = { 0x058, 0x09c, 0x580, 0x6fc, 0x3b8, 0x70c, 0xf80, 0x2f0, 0x1dc, 0x32c, 0x348, 0x340, 0, 0, 0x318, 0x308, 0x2d0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0x2b0, 0x1b4 },
+    .culldl_off = 0, .load_key = 0x92e6546fd948b44aull };
 static const struct f3dex1_build l_b_lxn121 = { .fx = { 0x7030, 1, 1, &f3dex_lay_std },                 /* F3DLX.NoN 1.21 */
     .pc = { 0x058, 0x09c, 0x5a0, 0x71c, 0x3b8, 0x72c, 0xf80, 0x2f0, 0x1dc, 0x32c, 0x348, 0x340, 0, 0, 0x318, 0x308, 0x2d0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0x2b0, 0x1b4 },
     .culldl_off = 0, .load_key = 0x528d66df73e165c9ull };
@@ -1429,14 +1467,15 @@ static const struct f3dex1_build l_b_lxn100 = { .fx = { 0x7030, 1, 1, &l_lay_c4 
     { 0x263, 0x264 }, { 0x267, 0x268 }, { 0x283, 0x284 }, { 0x287, 0x288 },
 #define F1_DEAD_PADS_2 { 0x2a3, 0x2a4 }, { 0x2a7, 0x2a8 },          /* (S2DEX 1.x's flags words: its list leaves these two out) */
 #define F1_DEAD_PADS_3 { 0x2c3, 0x2c4 }, { 0x2c7, 0x2c8 }, { 0x2e3, 0x2e4 }, { 0x2e7, 0x2e8 },
-#define F1_DEAD_MAIN \
+#define F1_DEAD_MAIN F1_DEAD_MAIN_(0xce0)
+#define F1_DEAD_MAIN_(out_lo) \
     { 0x0b4, 0x0b6 },       /* the clipper's fan pivot */ \
     { 0x106, 0x108 },       /* the return address G_VTX and the clipper keep, the fan pointer */ \
     { 0x158, 0x15a },       /* the clipper's stale return address */ \
     { 0x9a0, 0xce0 },       /* the command window and the operand buffer */ \
     { 0xbe0, 0xc40 },       /* the triangle scratch (sorted vertex addresses, perspective-scaled s/t/w, texture scale inputs) */ \
     { 0xc40, 0xc70 },       /* the clipper's polygon lists */ \
-    { 0xce0, 0xd90 },       /* the RDP output buffer and the triangle code's coefficient scratch beyond the command */ \
+    { out_lo, 0xd90 },      /* the RDP output buffer and the triangle code's coefficient scratch beyond the command */ \
     { 0xd90, 0xde0 },       /* (not used by F3DEX 1.x: the first output buffer of the 1.x Rej builds, and its triangle scratch, which a task that loads the Rej text leaves there) */ \
     { 0xde0, 0xfc0 },       /* (the vertex clip flags of every slot follow: junk after an F3DLX G_VTX with clipping off, internal to a task otherwise) */       /* the clipper's new vertices, the matrix product scratch (0xde0..0xe1f), the light-recompute scratch (0xdf0..0xe2f) */ \
     /* the clip flags (+0x24, +0x26) of the 32 vertex slots */ \
@@ -1481,11 +1520,19 @@ static const struct hle_dead_range l_dead[] = { F1_DEAD_RANGES };
 U(l_bk, 0x208a567e9aead5eaull, "F3DEX 1.21 (Banjo-Kazooie, Glover, Bomberman Hero, Quest 64)", l_b_121);
 U(l_sf, 0xfd5a31ccf6d40b62ull, "F3DEX.NoN 1.22 (Star Fox 64, Quake, Wetrix)", l_b_non122);
 U(l_ts_ex, 0x047252e810e35d56ull, "F3DEX 1.23 (Toy Story 2, Earthworm Jim 3D, Mystical Ninja, SpaceStation, Pokemon Puzzle League)", l_b_123);
+/* F3DTEX/A 1.23: F3DEX 1.23 without G_CULLDL, with two texture-load commands in the cells of 0xb5 and 0xbe (docs/native-f3dex.md). The head of the output buffer is live: K1_TEXA sends bytes of it unwritten */
+static const struct f3dex1_build l_b_tex123 = { .fx = { 0x7070, 0, 0, &f3dex_lay_std },
+    .pc = { 0x058, 0x09c, 0x5ac, 0x728, 0x400, 0x738, 0xf8c, 0x2d0, 0x1dc, 0x30c, 0x328, 0x320, 0, 0, 0x2f8, 0x2e8, 0x2b0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0, 0x1b4 },
+    .culldl_off = 0, .load_key = 0x88c3ac5594d63b37ull, .texa = 0x330, .texb = 0x378 };
+static const struct hle_dead_range l_dead_tex[] = { F1_DEAD_MAIN_(0xce0 + TEXA_KEEP) F1_DEAD_PADS_1 F1_DEAD_PADS_2 F1_DEAD_PADS_3 };
+HLE_UCODE(l_tama) = { .id = 0x1c3b664bbb26c211ull, .name = "F3DTEX/A 1.23 (64 de Hakken!! Tamagotchi)", .fam = &f3dex1_fam, .fam_data = &l_b_tex123, .dead = l_dead_tex, .n_dead = sizeof(l_dead_tex) / sizeof(l_dead_tex[0]),
+                      .ring_off = 0xfe8, .flags = HLE_F_XBUS_OK };
 U(l_ts_lx, 0x7502cfb7098eeffbull, "F3DLX 1.23 (Toy Story 2, A Bug's Life)", l_b_lx123);
 U(l_mk_ex, 0x34dad67335a54cdaull, "F3DEX 0.95 (Mario Kart 64)", l_b_095);
 U(l_pl, 0xa1fed06a3287e561ull, "F3DEX.NoN 0.95 (Power League 64)", l_b_non095);
 U(l_mk_lx, 0x5f33f7c2be924de0ull, "F3DLX 0.95", l_b_lx095);
 U(l_wo, 0x76c763bc18ad3ab3ull, "F3DLX 1.21 (Wipeout 64)", l_b_lx121);
+U(l_ll, 0x91d070907026c544ull, "F3DLX 1.22 (Last Legion UX)", l_b_lx122);
 U(l_cf, 0x0a7cc6c93363c663ull, "F3DLX.NoN 1.21 (Clay Fighter SC)", l_b_lxn121);
 U(l_ig, 0xcc09096cb6a48e7bull, "F3DLX.NoN 1.23 (Iggy's Reckin' Balls, Penny Racers)", l_b_lxn123);
 U(l_tu, 0x5063f108118bf62aull, "F3DEX.NoN 1.00 (Turok)", l_b_non100);
@@ -1553,12 +1600,14 @@ static const struct s2d1_build l_s2_106 = { .jt = 0x3aa, .bgc107 = 0,
 static const struct s2d1_build l_s2_107 = { .jt = 0x3aa, .bgc107 = 1,
     .pc = { 0x158, 0x000, 0x00c, 0x014, 0x038, 0x050, 0x054, 0x0b0, 0x0c8, 0x108, 0x114, 0x1f4, 0x220, 0x224, 0x184, 0x1b4, 0x1dc, 0x6e8, 0x6f4, 0x238, 0x968, 0xcb0, 0xf6c, 0x258, 0x714 } };
 static const struct f3dex1_build l_b_s2_106 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0x3a88b2c21c8ec254ull, .s2 = &l_s2_106 };
+static const struct f3dex1_build l_b_s2_105 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0xd5728495c06f1a54ull, .s2 = &l_s2_106 };   /* 1.06 with v0 for t9 in G_OBJ_LOADTXTR's dispatch */
 static const struct f3dex1_build l_b_s2_107 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0x9f01e13abd30c872ull, .s2 = &l_s2_107 };
 /* dead at the end of a task: the display list window (the lean mode reads the list from RDRAM) and the RDP output buffer with its slack (the commands are assembled there; the flush DMAs them to the FIFO), and the F3DEX 1.x ranges: the tasks of
  * these builds load an F3DEX 1.x text (Yoshi's Story: F3DEX.NoN 1.22, Pokemon Puzzle League: F3DEX 1.23) and back, and what it leaves in its window, output buffer and scratch is not kept (the lean F3DEX 1.x path) */
 static const struct hle_dead_range l_dead_s2d1[] = { { 0x3c0, 0x500 }, { 0x588, 0x960 }, F1_DEAD_MAIN F1_DEAD_PADS_1 F1_DEAD_PADS_3 };
 #define S2U(var, uid, nm, bld) HLE_UCODE(var) = { .id = (uid), .name = (nm), .fam = &f3dex1_fam, .fam_data = &(bld), .dead = l_dead_s2d1, .n_dead = sizeof(l_dead_s2d1) / sizeof(l_dead_s2d1[0]), .ring_off = 0xfe8 }
 S2U(l_s2_y, 0x5b327e0de25d12b9ull, "S2DEX 1.06 (Yoshi's Story)", l_b_s2_106);
+S2U(l_s2_s, 0x24254f6454efaab9ull, "S2DEX 1.05 (Susume! Taisen Puzzle Dama)", l_b_s2_105);
 S2U(l_s2_p, 0x190d04dfa000cd4bull, "S2DEX 1.07 / S2DEXD 1.07 (Bangaioh, Magical Tetris Challenge, Pokemon Puzzle League)", l_b_s2_107);
 
 #endif

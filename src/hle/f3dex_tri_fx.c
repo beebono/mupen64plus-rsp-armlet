@@ -146,7 +146,7 @@ static int tri_setup(const struct f3dex_tri_in *in, uint8_t *cmd, unsigned *len,
         colv[k] = (g & F3DEX_G_SMOOTH) ? vs3[k] : in->flat;               /* flat shading: all three from the command's first vertex */
     for (int k = 0; k < 3; k++) {
         for (unsigned l = 0; l < 4; l++)
-            att[k][l] = mk((int16_t)colv[k]->col[l], 0x8000);
+            att[k][l] = mk((int16_t)(l == 3 && in->b->flat_a ? vs3[k] : colv[k])->col[l], 0x8000);
         att[k][7] = mk(vs3[k]->sz, vs3[k]->szf);
     }
 

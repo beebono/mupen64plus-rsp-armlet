@@ -240,3 +240,20 @@ What differs from F3DEX 1.2x:
 
 Not done: the line routine as native code (it runs on the interpreter: a few hundred instructions a line), and the L3DEX builds as references of the derivation (a derived L3DEX variant would need `l3brk`
 and `l3mvp`; none is known).
+
+## 11. F3DTEX/A 1.23 and F3DLX 1.22 (2026-11-28)
+
+**F3DTEX/A 1.23** (`1c3b664bbb26c211`, 64 de Hakken!! Tamagotchi; `l_b_tex123`) is F3DEX 1.23 with other pcs, no `G_CULLDL`, and two commands in the cells of 0xb5 and 0xbe
+(`f3dex1_build.texa` / `texb`, kinds `K1_TEXA` / `K1_TEXB`):
+
+| opcode | pc | RDP bytes |
+|---|---|---|
+| 0xb5 | 0x330 | 40, one chunk: `3d100000 <segment address of w1>` (SETTIMG, RGBA16), `35100000 07000000` (SETTILE 7), `26 27 ......` (LOADSYNC), `33000000 27 <w0's low 24 bits>` (LOADBLOCK), `27 .......` (PIPESYNC) |
+| 0xbe | 0x378 | 16, one chunk: `35400000 \| (w1 >> 24) << 9`, `00 <w0's low 24 bits>` (SETTILE), `32000000`, `00 <w1's low 24 bits>` (SETTILESIZE) |
+
+The dotted bytes of 0xb5 (18 .. 23 and 33 .. 39) are not written: they go out as the output buffer holds them from the commands before. For this build alone the first 40 bytes of the output buffer
+(`TEXA_KEEP`) are therefore kept in DMEM on every chunk (`out_chunk`, `emit8`), and its dead list starts 40 bytes later (`l_dead_tex`). The text is no derivation reference (it is registered outside `U()`).
+
+**F3DLX 1.22** (`91d070907026c544`, Last Legion UX; `l_b_lx122`) is F3DLX 1.21 at the same pcs with one change in the triangle code (0xc70 .. 0xc98): a flat-shaded triangle takes the red, green and
+blue of the command's first vertex and **the alpha of each vertex** (`vmrg` under VCC 8), where every other 1.x text takes all four bytes. `f3dex_build.flat_a`; the NEON setup then takes the smooth
+path with the merged colours. The derivation does not know the attribute: a text derived from this record gets a build without it, which the probe's triangle cases fail.

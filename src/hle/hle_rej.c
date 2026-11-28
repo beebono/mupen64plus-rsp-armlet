@@ -199,6 +199,12 @@ static const uint16_t l_ext_fifo205[][2] = { { 0x4c4, K_REJ_VTX }, { 0x76c, K_RE
 static const struct f3dex2_build l_b_rej_205 = { REJ_FIFO_FRONT, .load_key = 0x36f10dc3aeaafe57ull, .lay = &l_lay_rej_fifo205, .ext = l_ext_fifo205, .ext_cmd = rej_ext_cmd };
 /* Resident Evil 2's F3DEX.Rej fifo 2.06 */
 static const struct f3dex2_build l_b_rej_206 = { REJ_FIFO_FRONT, .load_key = 0x08322d13b3ad88cfull, .lay = &l_lay_rej_fifo206, .ext = l_ext_fifo206, .ext_cmd = rej_ext_cmd };
+/* F3DEX.Rej fifo 2.07 and 2.08: 2.06's state, REJ_T208; 2.08's front is 8 bytes further on */
+static const uint16_t l_ext_fifo207[][2] = { { 0x4c4, K_REJ_VTX }, { 0x740, K_REJ_TRI1 }, { 0x744, K_REJ_TRI2 }, { 0xc64, K_REJ_MODVTX }, { 0xc28, K_REJ_CULLDL }, { 0xc4c, K_REJ_BRANCHZ }, { 0x1b8, K_REJ_DMAIO }, { 0xffff, 0 } };
+static const uint16_t l_ext_fifo208[][2] = { { 0x4cc, K_REJ_VTX }, { 0x748, K_REJ_TRI1 }, { 0x74c, K_REJ_TRI2 }, { 0xc6c, K_REJ_MODVTX }, { 0xc30, K_REJ_CULLDL }, { 0xc54, K_REJ_BRANCHZ }, { 0x1c0, K_REJ_DMAIO }, { 0xffff, 0 } };
+static const struct f3dex2_build l_b_rej_207 = { REJ_FIFO_FRONT, .load_key = 0x7fbb10a9e6044dd5ull, .lay = &l_lay_rej_fifo207, .ext = l_ext_fifo207, .ext_cmd = rej_ext_cmd };
+static const struct f3dex2_build l_b_rej_208 = { .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200,
+    .load_key = 0x5553af6c0f764964ull, .lay = &l_lay_rej_fifo207, .ext = l_ext_fifo208, .ext_cmd = rej_ext_cmd };
 #if REJ_FZX
 /* F-Zero X's F3DFLX.Rej fifo 2.03F (the text the 2.03 F3DEX text loads) */
 static const struct f3dex2_build l_b_rej_flx = { REJ_FIFO_FRONT, .load_key = 0xf48949acd3c468d8ull, .lay = &l_lay_rej_flx, .ext = l_ext_flx, .ext_cmd = rej_ext_cmd };
@@ -218,6 +224,11 @@ static const struct hle_dead_range l_dead_rej_205[] = { { 0x910, 0xfb8 }, { 0xfc
     { 0x263, 0x264 }, { 0x267, 0x268 }, { 0x27b, 0x27c }, { 0x27f, 0x280 }, { 0x293, 0x294 }, { 0x297, 0x298 }, { 0x2ab, 0x2ac }, { 0x2af, 0x2b0 }, { 0x2c3, 0x2c4 }, { 0x2c7, 0x2c8 } };
 HLE_UCODE(l_rej_36a7) = { .id = 0x36a7d41b9a40a4abull, .name = "F3DLX.Rej fifo 2.05 (Mario Party, All-Star Baseball 2000 / 2001; loaded by the F3DEX.NoN 2.05 / 2.06 games)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_205, .ring_off = 0xfe8, .dead = l_dead_rej_205, .n_dead = sizeof(l_dead_rej_205) / sizeof(l_dead_rej_205[0]) };
 HLE_UCODE(l_rej_9512) = { .id = 0x95129dc7d307dd43ull, .name = "F3DEX.Rej fifo 2.06 (Resident Evil 2)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_206, .ring_off = 0xfe8, .dead = l_dead_rej_203, .n_dead = 2 };
+/* (Super Bowling's tasks load F3DEX 2.07 / 2.08 and come back: the clipper's polygon lists of that text) */
+static const struct hle_dead_range l_dead_rej_207[] = { { 0x3d0, 0x3f8 }, { 0x910, 0xfb8 }, { 0xfc8, 0xfcc }, { 0x203, 0x204 }, { 0x207, 0x208 }, { 0x21b, 0x21c }, { 0x21f, 0x220 }, { 0x233, 0x234 }, { 0x237, 0x238 }, { 0x24b, 0x24c }, { 0x24f, 0x250 },
+    { 0x263, 0x264 }, { 0x267, 0x268 }, { 0x27b, 0x27c }, { 0x27f, 0x280 }, { 0x293, 0x294 }, { 0x297, 0x298 }, { 0x2ab, 0x2ac }, { 0x2af, 0x2b0 }, { 0x2c3, 0x2c4 }, { 0x2c7, 0x2c8 } };
+HLE_UCODE(l_rej_5725) = { .id = 0x5725098087742e59ull, .name = "F3DEX.Rej fifo 2.07 (Super Bowling JP)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_207, .ring_off = 0xfe8, .dead = l_dead_rej_207, .n_dead = sizeof(l_dead_rej_207) / sizeof(l_dead_rej_207[0]) };
+HLE_UCODE(l_rej_23cb) = { .id = 0x23cb9e8557a7c74eull, .name = "F3DEX.Rej fifo 2.08 (ECW Hardcore Revolution, WWF Attitude, Super Bowling)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_208, .ring_off = 0xfe8, .dead = l_dead_rej_207, .n_dead = sizeof(l_dead_rej_207) / sizeof(l_dead_rej_207[0]) };
 #if REJ_FZX
 HLE_UCODE(l_rej_c750) = { .id = 0xc750be26762c28b0ull, .name = "F3DFLX.Rej fifo 2.03F (F-Zero X)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_flx, .ring_off = 0xfe8, .dead = l_dead_rej_flx, .n_dead = 7 };
 #endif

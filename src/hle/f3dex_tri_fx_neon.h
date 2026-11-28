@@ -219,10 +219,15 @@ static __attribute__((noinline)) int tn_draw(const struct f3dex_tri_in *in, uint
 
     if (flags & 4) {
         int32x4_t aHs, dX, dY, dE, st;
-        if (g & F3DEX_G_SMOOTH) {
+        if ((g & F3DEX_G_SMOOTH) || in->b->flat_a) {
             int16x4_t cH = vget_low_s16(vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(tn_ld32(vH->col))))));
             int16x4_t cM = vget_low_s16(vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(tn_ld32(vM->col))))));
             int16x4_t cL = vget_low_s16(vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(tn_ld32(vL->col))))));
+            if (!(g & F3DEX_G_SMOOTH)) {                    /* (flat_a: the first vertex's red, green and blue under each vertex's alpha) */
+                const uint16x4_t rgb = vcreate_u16(0x0000ffffffffffffull);
+                const int16x4_t cF = vget_low_s16(vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(tn_ld32(in->flat->col))))));
+                cH = vbsl_s16(rgb, cF, cH); cM = vbsl_s16(rgb, cF, cM); cL = vbsl_s16(rgb, cF, cL);
+            }
             const int16x4_t dLH = vsub_s16(cL, cH), dHM = vsub_s16(cH, cM);
             /* exact: the colour bytes differ by at most 255 (fraction 0x8000 on both), nx = dLH A4 + dHM B4 (the accumulator is that << 16) */
             int32x4_t nx = vmlal_lane_s16(vmull_lane_s16(dLH, Kv, 0), dHM, Kv, 1);

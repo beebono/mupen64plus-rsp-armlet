@@ -8,6 +8,10 @@ are the F3DEX 1.x front-end's (`f3dex.c`) in its own mode (`hle_s2dex1.h`, inclu
 |---|---|---|---|
 | S2DEX 1.06 | Yoshi's Story (task start; every task loads F3DEX.NoN 1.22 `fd5a` and back) | `5b327e0de25d12b9` | `3a88b2c21c8ec254` |
 | S2DEX 1.07 (data banner "S2DEX 1.07 / S2DEXD 1.07" in Bangaioh and Magical Tetris Challenge) | Bakuretsu Muteki Bangaioh, Magical Tetris Challenge, Pokemon Puzzle League (task start; PPL's F3DEX 1.23 tasks load it) | `190d04dfa000cd4b` | `9f01e13abd30c872` |
+| S2DEX 1.05 | Susume! Taisen Puzzle Dama | `24254f6454efaab9` | `d5728495c06f1a54` |
+
+S2DEX 1.05 is 1.06 but for three words: `G_OBJ_LOADTXTR`'s dispatch (0xca4, 0xcac, 0xd6c) keeps the table index in `v0` and loads the handler with `lhu`, where 1.06 uses `t9` and `lh`. The handlers read neither
+register, so it runs as 1.06's record (`l_b_s2_105`: the load key only).
 
 The two texts differ in `G_BG_COPY` only (1.07 has the routine of 2.x, 1.06 an older one: [section 4](#4-g_bg_copy)); the code behind it is 0x2c bytes further on in 1.07 (the helpers at 0xdc0 / 0xde8 / 0xe00 against 0xd94 / 0xdb0 / 0xdc4,
 `G_OBJ_LOADTXTR` at 0xcb0 against 0xc84). The data segments are the same (the banner and four cells of the jump table aside: the `G_OBJ_LOADTXTR` handler). "S2DEXD" is no other text: the Bangaioh / Magical Tetris tasks run the same `190d`.

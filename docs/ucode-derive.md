@@ -561,3 +561,6 @@ Leave-one-out after both (`derive_check.sh`: every derived record equal to the h
 the others with code of their own. Two mutants were added for the rules (a word of the loop head changed; a word of G_MTX gone, which no reference lacks): both NONE. C = Python on 84 texts, 53
 leave-one-out derivations, 19 mutants and 877 shortcut pairs. `DERIVE_TOOL_VERSION` 7 (the ucode cache re-derives).
 
+
+**2026-11-28, later.** `rej_flags` bit 7 (`REJ_T208`, F3DEX.Rej 2.07 / 2.08: [ucode-rej.md](ucode-rej.md) section 14) is voted like bits 0 .. 3, over the triangle setup (`REJ_BITS`, `rej_bits[]`); 62 references in step,
+C = Python (1481 shortcut pairs, 19 mutants). F3DLX 1.22's `flat_a` and F3DTEX/A's commands are not derived ([native-f3dex.md](native-f3dex.md) section 11). `DERIVE_TOOL_VERSION` 8.

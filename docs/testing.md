@@ -1316,3 +1316,42 @@ Mutations (`tools/hle/mutcheck_zsortp.sh` with the captured tasks; `FUZZ=` the p
 | 707 | the middle vertex stored rotated by 8 | 396 |
 | 708 | a textured object's zero third slot compared with the cache | 371 declined |
 | 709 | flush mark 8 bytes higher | 238 |
+
+## S2DEX 1.05, F3DTEX/A 1.23, F3DLX 1.22, F3DEX.Rej 2.07 / 2.08 (2026-11-28; ucode-s2dex1.md, native-f3dex.md section 11, ucode-rej.md section 14)
+
+Desktop gates, 3600 frames from boot, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_DMEM_POISON=1` and the default mode (Susume, Tamagotchi, Last Legion):
+
+| game | text | native tasks | result |
+|---|---|---|---|
+| Susume! Taisen Puzzle Dama | S2DEX 1.05 | 3198 of 3200 (one `G_BG_COPY` decline) | identical, 0 differences |
+| 64 de Hakken!! Tamagotchi | F3DTEX/A 1.23 | 3327 of 3328 | identical, 0 differences |
+| Last Legion UX | F3DLX 1.22 | 1657 of 1657 (its 1671 T3DUX tasks stay on the JIT) | identical, 0 differences |
+| Super Bowling (Japan) | F3DEX.Rej 2.07 | 1791 of 1792 | identical, 0 differences |
+| Super Bowling (USA) | F3DEX.Rej 2.08 | 1791 of 1792 | identical, 0 differences |
+| ECW Hardcore Revolution (Europe) | F3DEX.Rej 2.08 + F3DEX 2.08 | 1609 of 1610, 566 of 566 | identical, 0 differences |
+| WWF Attitude (Europe) | the same | 1684 of 1685, 491 of 491 | identical, 0 differences |
+| V-Rally Edition 99 (USA) | F3DEX.Rej 2.08 + S2DEX 2.08 | 2150 of 2150, 1433 of 1434 | identical, 0 differences |
+
+"Identical": RSP hash stream, state, six screenshots, audio. Before the masks of `l_dead_rej_207` the verifier named exactly the bytes they cover (the loaded text's clip lists once per run, the light slots' padding in
+the lit tasks). Regression, `ref` against `armlet-hle`: Toy Story 2, Wipeout 64, Resident Evil 2, Excitebike 64, Yoshi's Story, F-Zero X identical.
+
+Captured task starts (`ARMLET_HLE_CAPTURE`, every 8th): Tamagotchi 400, Last Legion 126, Super Bowling 224, ECW 282, all equal to the recorded JIT result; a quarter of each on aarch64 under qemu, all equal.
+F3DLX 1.22's attribute is not reached by the game's own tasks in that window (no flat-shaded triangle), so it is tested with `mksyn_ex1.py stage` on one of its tasks (`MKSYN1_A_TEXT` / `_ADDR`: the
+text and overlays, which the snapshot lacks): 120 of 120 seeds equal to the live JIT on x86_64, 60 of 60 on aarch64 under qemu (the NEON setup). `tools/hle/fuzz_flat1.py` (flat shading forced in the
+captured lists) is equal on all 252 copies but exercises nothing there.
+
+Derivation: `derive_check.sh` passes (207 and 208 derive each other with bit 7), `derive_c_check.sh` 0 differences, `armlet-probe-replay --sync` 62 references in step.
+
+Mutations (`tools/hle/mutcheck_1128b.sh`):
+
+| N | error | caught in |
+|---|---|---|
+| 711 | 0xb5: the second sync byte 0x26 | 354 of 400 Tamagotchi tasks |
+| 712 | 0xb5: the last sync command's byte one further | 354 |
+| 713 | 0xbe: the tile field shifted by 8 | 354 |
+| 714 | `REJ_T208`: the reciprocal's scale from the old lane | 146 of 224 Super Bowling tasks (211 of 282 ECW) |
+| 715 | the dx scale from the old lane | 146 (211) |
+| 716 | the fraction mask 0xfff0 | 146 (ECW 0: its vertices sit on whole lines) |
+| 717 | F3DLX 1.22 without `flat_a` | 32 of 120 synthetic tasks (20 of 60 on aarch64) |
+
+Not done: a device run; the lit path of 2.07 / 2.08 beyond what Super Bowling's menus and first lane draw.

@@ -24,12 +24,12 @@ F2PCS_OPS = {"dl": 0xde, "texture": 0xd7, "texrect": 0xe4, "half1": 0xe1, "movew
 OP_LOADER, OP_DMAIO = 0xdd, 0xd6
 DECLINED_OPS = {OP_DMAIO}
 
-# the Rej dialect (hle_rej.c): its extension kinds start at K_REJ_BASE (rej_dmem.h; the S2DEX kinds are below), and the variant bits of f2_layout.rej_flags (rej_fx.h: REJ_YQ, REJ_FLAT_A, REJ_LIT_FLX, REJ_LIT_LX)
+# the Rej dialect (hle_rej.c): its extension kinds start at K_REJ_BASE (rej_dmem.h; the S2DEX kinds are below), and the variant bits of f2_layout.rej_flags (rej_fx.h: REJ_YQ, REJ_FLAT_A, REJ_LIT_FLX, REJ_LIT_LX, REJ_T208)
 # each own the code of some regions of the image: the bits of the code in the vertex pipeline, the triangle setup and the lighting overlay (REJ_OWN, by DERIVE_REG_*)
 REJ_KIND = 0x60
-REJ_NBITS = 4
+REJ_BITS = (0, 1, 2, 3, 7)    # (REJ_T208 = 0x80; bits 4 .. 6 belong to the 1.x Rej builds)
 REG_INIT, REG_VTX, REG_TRI, REG_CLIP, REG_LIGHT, REG_OTHER = range(6)
-REJ_OWN = {REG_VTX: 0xd, REG_TRI: 0x3, REG_LIGHT: 0xc}
+REJ_OWN = {REG_VTX: 0xd, REG_TRI: 0x83, REG_LIGHT: 0xc}
 
 
 class Rec:
@@ -818,7 +818,7 @@ def derive(U, refs):
     prim_rej = prim.R.rec.is_rej()
     rec.rej_flags = 0
     if prim_rej:
-        for b in range(REJ_NBITS):
+        for b in REJ_BITS:
             g = {0: set(), 1: set()}
             for R in refs:
                 if R.rec.is_rej():

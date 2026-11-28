@@ -29,6 +29,7 @@ struct f3dex_build {
     uint8_t non;                    /* F3DEX.NoN: no "z <= -w" bit in the first compare; the sign of w instead (clip flags of the second vertex of a pair) */
     uint8_t dlx;                    /* F3DLX: G_CLIPPING (geometry bit 23) optional, screen y rounded, the F3DLX triangle code */
     const struct f3dex_layout *lay; /* the DMEM layout (f3dex_dmem.h; not used by the functions of this file, only by the loaders); NULL: f3dex_lay_std */
+    uint8_t flat_a;                 /* F3DLX 1.22: a flat-shaded triangle takes only the red, green and blue of its first vertex; the alpha is each vertex's own */
 };
 extern const struct f3dex_build f3dex_build_dex;        /* F3DEX 1.21, 1.23, 0.95 */
 extern const struct f3dex_build f3dex_build_non;        /* F3DEX.NoN 1.22 */

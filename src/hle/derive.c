@@ -1497,10 +1497,10 @@ static int refs_of(const struct derive_in *in, int fam, int *list)
 
 /* The Rej dialect (docs/ucode-rej.md, "Rej as a derivation family"): the variant bits of rej_flags (rej_fx.h: REJ_YQ 1, REJ_FLAT_A 2, REJ_LIT_FLX 4, REJ_LIT_LX 8) own the code of some regions of the
  * image: the vertex pipeline (YQ, the lightings), the triangle setup (YQ, FLAT_A) and the lighting overlay (the lightings) */
-#define REJ_NBITS 4
+static const uint8_t rej_bits[] = { 0, 1, 2, 3, 7 };    /* (REJ_T208 = 0x80, the triangle setup's; bits 4 .. 6 belong to the 1.x Rej builds) */
 static unsigned rej_own(int region)
 {
-    return region == DERIVE_REG_VTX ? 0xdu : region == DERIVE_REG_TRI ? 0x3u : region == DERIVE_REG_LIGHT ? 0xcu : 0u;
+    return region == DERIVE_REG_VTX ? 0xdu : region == DERIVE_REG_TRI ? 0x83u : region == DERIVE_REG_LIGHT ? 0xcu : 0u;
 }
 static int rec_is_rej(const struct derive_rec *r)
 {
@@ -1621,6 +1621,7 @@ static int derive_f2(const struct derive_in *in, struct dimg *U, const struct dc
         /* sets[0..3]: vtx tri1 tri2 branchz (the other roles of the Python tool's reach_sets are for its per-handler report) */
         uint8_t *clip = (uint8_t *)malloc((size_t)U->n), *light = (uint8_t *)malloc((size_t)U->n), *blk = (uint8_t *)malloc((size_t)U->n);
         int stop[3], r;
+        unsigned rb;
         uint8_t *lightset = NULL, *bzset = NULL;
         if (!clip || !light || !blk) {
             free(clip); free(light); free(blk);
@@ -1718,8 +1719,9 @@ static int derive_f2(const struct derive_in *in, struct dimg *U, const struct dc
         prim_rej = rec_is_rej(prim->rec);
         rec->rej_flags = 0;
         if (prim_rej)
-            for (r = 0; r < REJ_NBITS; r++) {
+            for (rb = 0; rb < sizeof(rej_bits); rb++) {
                 int ev1 = 0, ev0 = 0, v;
+                r = rej_bits[rb];
                 for (j = 0; j < U->n; j++) {
                     int in1 = 0, in0 = 0;
                     if (!(rej_own(reg[j]) >> r & 1))

@@ -357,6 +357,8 @@ static int rej_tri_prepare(const struct rej_tri_in *in, const struct fx2_vtx *fv
         }
         st->slope[k] = S;
         slope_m[k] = S;
+        if (in->flags & REJ_T208)
+            slope_m[k].f &= MUT(716, 0xfff8, 0xfff0);                    /* VAND with v30[13] */
     }
     for (k = 1; k < 3; k++) {
         hle_acc tt = (hle_acc)xHf + ((hle_acc)slope_m[k].f * st->C0.f >> 16) + (hle_acc)slope_m[k].i * st->C0.f + (hle_acc)slope_m[k].f * st->C0.i;
