@@ -156,6 +156,17 @@ static int replay(const char *path, unsigned bench)
         const struct hle_ucode *uc = armlet_hle_find(h.ucode);
         struct hle_harness_result res;
         int nd;
+        if (!uc) {                              /* (a text taken as a registered build by its live part: the snapshot's rows hold the text and the data the task's boot DMAs read) */
+            static struct armlet_ctx cx;
+            uint32_t ba = before.dmem[0xfc8 >> 2] & 0x7ffffc, bsz = before.dmem[0xfcc >> 2], k;
+            cx.rsp.RDRAM = W.rdram;
+            cx.rsp.DMEM = (unsigned char *)before.dmem;
+            if (bsz <= 0x1000 && ba + bsz <= 0x800000)  /* (the boot ucode is in IMEM at the task's start; the CPU put it there, so the rows do not have it) */
+                for (k = 0; k < bsz; k += 4)
+                    memcpy(W.rdram + ba + k, &before.imem[k >> 2], 4);
+            armlet_hle_alias(&cx, h.ucode);
+            uc = armlet_hle_find(h.ucode);
+        }
         if (!uc) {
             fprintf(stderr, "%s: ucode %016" PRIx64 " has no task-level handler in this build\n", path, h.ucode);
             free(ev);

@@ -27,6 +27,7 @@
 #include "hle_internal.h"
 #include "prsp_bridge.h"
 #include "rdp_defer.h"
+#include "ucode_live.h"
 
 #ifdef ARMLET_NATIVE
 #include "gate.h"
@@ -56,6 +57,11 @@ void armlet_hle_print_masks(FILE *f)
         fprintf(f, "%s%016" PRIx64 ":", first ? "" : ";", (*p)->id);
         for (i = 0; i < (*p)->n_dead; i++)
             fprintf(f, "%s%x-%x", i ? "," : "", (*p)->dead[i].lo, (*p)->dead[i].hi);
+        if ((*p)->live_sig) {                           /* (the texts taken as this build by their live part: "L<signature>.<data id>", armlet_hle_alias) */
+            fprintf(f, ";L%016" PRIx64 ".%016" PRIx64 ":", (*p)->live_sig, (*p)->live_did);
+            for (i = 0; i < (*p)->n_dead; i++)
+                fprintf(f, "%s%x-%x", i ? "," : "", (*p)->dead[i].lo, (*p)->dead[i].hi);
+        }
         first = 0;
     }
     fprintf(f, "\n");
@@ -113,6 +119,13 @@ const struct hle_ucode *armlet_hle_next(const struct hle_ucode *prev)
     return g_ndyn ? g_dyn[0] : NULL;
 }
 
+/* the texts taken as a registered build by their live part (armlet_hle_alias): a ring of the last ALIAS_N, and of the ids that were not (each id is looked at once) */
+#define ALIAS_N 64
+#define NOALIAS_N 256
+static struct { uint64_t id; const struct hle_ucode *u; } g_alias[ALIAS_N];
+static unsigned g_nalias, g_nnoalias;
+static uint64_t g_noalias[NOALIAS_N];
+
 const struct hle_ucode *armlet_hle_find(uint64_t id)
 {
     static uint64_t last_id;                            /* the last hit (a call per RSP call: 613 per frame in Gauntlet Legends) */
@@ -128,6 +141,11 @@ const struct hle_ucode *armlet_hle_find(uint64_t id)
     for (p = __start_hle_ucodes; p < __stop_hle_ucodes; p++)
         if (*p && (*p)->id == id) {
             last = *p;
+            goto done;
+        }
+    for (i = 0; i < ALIAS_N; i++)
+        if (g_alias[i].u && g_alias[i].id == id) {
+            last = g_alias[i].u;
             goto done;
         }
     return NULL;
@@ -146,6 +164,48 @@ const struct hle_ucode *armlet_hle_find_registered(uint64_t id)
         if (*p && (*p)->id == id)
             return *p;
     return NULL;
+}
+
+void armlet_hle_alias(const struct armlet_ctx *c, uint64_t id)
+{
+    const struct hle_ucode *const *p;
+    uint32_t ta, da, ds;
+    uint64_t did = 0, sig = 0;
+    int have = 0;
+    unsigned i;
+    struct armlet_live l;
+    if (armlet_hle_find(id))
+        return;
+    for (i = 0; i < NOALIAS_N; i++)
+        if (g_noalias[i] == id)
+            return;
+    ds = armlet_dmem32(c, ARMLET_TASK_UCODE_DATA_SIZE);
+    if (!ds || ds > 0x1000)
+        ds = ds ? 0x1000 : 0x800;
+    ds = (ds + 3) & ~3u;
+    ta = armlet_dmem32(c, ARMLET_TASK_UCODE) & 0x7ffffc;
+    da = armlet_dmem32(c, ARMLET_TASK_UCODE_DATA) & 0x7ffffc;
+    if (ta + 0x1000 <= 0x800000 && da + ds <= 0x800000)
+        for (p = __start_hle_ucodes; p < __stop_hle_ucodes; p++) {
+            if (!*p || !(*p)->live_sig)
+                continue;
+            if (!have) {
+                const unsigned char *ram = (const unsigned char *)c->rsp.RDRAM;
+                did = armlet_ucode_hash(ram, da, ds);
+                armlet_ucode_live(ram, ta, da, ds, armlet_dmem32(c, ARMLET_TASK_UCODE_BOOT), armlet_dmem32(c, ARMLET_TASK_UCODE_BOOT_SIZE), &l);
+                sig = armlet_ucode_live_sig(ram, ta, &l);
+                have = 1;
+            }
+            if ((*p)->live_did == did && (*p)->live_sig == sig) {
+                if (!g_alias[0].u && !g_nalias)
+                    armlet_log(M64MSG_INFO, "hle: ucode %016" PRIx64 " runs as \"%s\" (the same live text and data image); texts like it are not logged", id, (*p)->name);
+                g_alias[g_nalias % ALIAS_N].id = id;
+                g_alias[g_nalias % ALIAS_N].u = *p;
+                g_nalias++;
+                return;
+            }
+        }
+    g_noalias[g_nnoalias++ % NOALIAS_N] = id;
 }
 
 /* two entries with one id would shadow each other (armlet_hle_find takes the first): the ids are the FNV of the whole 4 KiB text, so this is a table error (the same text registered twice) */
@@ -2028,10 +2088,14 @@ void armlet_hle_core_reset(void)
     report(1);
     K.tasks = K.native = K.declined = K.verified = K.mismatches = K.ticks = 0;
     memset(K.reasons, 0, sizeof(K.reasons));
+    memset(g_alias, 0, sizeof(g_alias));
+    memset(g_noalias, 0, sizeof(g_noalias));
+    g_nalias = g_nnoalias = 0;
 }
 
 #else
 const struct hle_ucode *armlet_hle_find(uint64_t id) { (void)id; return NULL; }
+void armlet_hle_alias(const struct armlet_ctx *c, uint64_t id) { (void)c; (void)id; }
 const struct hle_ucode *armlet_hle_next(const struct hle_ucode *prev) { (void)prev; return NULL; }
 int armlet_hle_run(struct armlet_ctx *c, const struct armlet_ucode_id *u) { (void)c; (void)u; return 0; }
 void armlet_hle_core_reset(void) {}

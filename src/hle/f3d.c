@@ -20,6 +20,7 @@
 #include "f3d_fx.h"
 #include "f3d_dmem.h"
 #include "f3d_bld.h"
+#include "hle_fx.h"
 
 /* test builds only (scripts/build.sh native --tools --hmut=N, tools/hle/mutcheck_fuzz.sh): a deliberate error N, to show that the tests catch it (docs/testing.md) */
 #ifdef ARMLET_HLE_MUTATE
@@ -51,7 +52,7 @@ enum { OV_TEXT = 0, OV_CLIP = 1, OV_LIGHT = 2 };   /* what is in the overlay win
 
 /* the command kinds: what a handler pc of the build's tables is (classify) */
 enum { K3_BAD = 0, K3_NOP0, K3_NOP, K3_MTX, K3_MOVEMEM, K3_VTX, K3_DL, K3_TRI1, K3_QUAD, K3_HALF2, K3_HALF1, K3_PERSP, K3_CLRGEOM, K3_SETGEOM, K3_ENDDL, K3_OML, K3_OMH, K3_TEXTURE,
-       K3_MOVEWORD, K3_POPMTX, K3_CULLDL, K3_TRI4, K3_PAL };
+       K3_MOVEWORD, K3_POPMTX, K3_CULLDL, K3_TRI4, K3_PAL, K3_SDRAW, K3_SFLIP };
 
 /* the per-task state */
 struct f3d_task {
@@ -75,6 +76,8 @@ struct f3d_task {
     const char *bad;                    /* a reason to decline found where the function could not return one (checked at the head of the loop) */
     uint32_t vb_ok;
     uint32_t phantom;                   /* slots the microcode's pair store overwrote with the flags of a vertex it computed from stale input (the partner of an odd count): their flags are not the record's */
+    unsigned lastblk;                   /* the length of the last command block in the output buffer (Sprite2D: the microcode's last flush DMA) */
+    int s6ok;                           /* Sprite2D: a class-0 command has set s6, the uSprite pointer, in this task */
 };
 
 static inline uint32_t seg(const struct f3d_task *f, uint32_t x) { return hle_dm32(f->t, f->L->segs + 4 * ((x >> 24) & 0xf)) + (x & 0xffffff); }
@@ -99,7 +102,16 @@ static int flush_pending(struct f3d_task *f)
         return HLE_OK;
     if (f->exact)
         hle_dma_write(t, f->L->outbuf, f->W, f->pend - 1);
-    else
+    else if (f->b->spr && f->lastblk && f->lastblk <= f->pend) {
+        /* no overlay load at the end of a Sprite2D task sets the DMA registers: they are the last per-block flush's (a DMA from the buffer's start), so that block goes last, from there */
+        unsigned head = f->pend - f->lastblk, i;
+        if (head) {
+            hle_rdram_write(t, f->W, t->dmem + (f->L->outbuf >> 2), head);
+            for (i = 0; i < f->lastblk; i += 4)
+                hle_st32(t, f->L->outbuf + i, hle_dm32(t, f->L->outbuf + head + i));
+        }
+        hle_dma_write(t, f->L->outbuf, f->W + head, MUT(570, f->lastblk, f->pend) - 1);
+    } else
         hle_rdram_write(t, f->W, t->dmem + (f->L->outbuf >> 2), f->pend);
     f->W += f->pend;
     f->pend = 0;
@@ -165,7 +177,24 @@ static int emit8(struct f3d_task *f, uint32_t w0, uint32_t w1)
     hle_st32(f->t, a, w0);
     hle_st32(f->t, a + 4, w1);
     f->pend += 8;
+    f->lastblk = 8;
     return f->exact ? flush_pending(f) : HLE_OK;       /* exact events: every command is a list of its own, like the microcode's */
+}
+
+/* Sprite2D: a block of commands the microcode writes and hands over as one (room check of its length, one DPC_END or one flush DMA); big-endian bytes */
+static int emit_blk(struct f3d_task *f, const uint8_t *cmd, unsigned n)
+{
+    unsigned a, i;
+    if (f->b->xbus)
+        return xbus_emit(f, cmd, n, n);
+    a = begin_cmd(f, n);
+    if (!a)
+        return HLE_DECLINE;
+    for (i = 0; i < n; i += 4)
+        hle_st32(f->t, a + i, (uint32_t)cmd[i] << 24 | (uint32_t)cmd[i + 1] << 16 | (uint32_t)cmd[i + 2] << 8 | cmd[i + 3]);
+    f->pend += n;
+    f->lastblk = n;
+    return f->exact ? flush_pending(f) : HLE_OK;
 }
 
 /* the bytes of an RDP triangle (big-endian) into the output buffer */
@@ -182,6 +211,7 @@ static int emit_bytes(struct f3d_task *f, const uint8_t *cmd, unsigned len)
         hle_st32(f->t, a + i, __builtin_bswap32(w));
     }
     f->pend += len;
+    f->lastblk = len;
     return f->exact ? flush_pending(f) : HLE_OK;
 }
 
@@ -550,6 +580,254 @@ static int cmd_quad(struct f3d_task *f, uint32_t w1)
     }
 }
 
+/* ---- Sprite2D (docs/ucode-sprite2d.md) -------------------------------------------------------------------------------------------------------------------------------------------
+ * The uSprite is the operand of the last class-0 command, in the geometry buffer (s6): +0 image, +4 TLUT, +8 stride, +10 width, +12 height, +14 format, +15 size, +16 / +18 the image offsets s / t;
+ * G_SPRITE2D_SCALEFLIP writes +20 / +22 the scales (5.10), +24 / +25 the flips; G_SPRITE2D_DRAW +26 / +28 the position (10.2). The closed form follows the code of the draw (0x340 .. 0xda8 of the
+ * XBUS build) step by step; the variables are named after the registers that hold them, the 16-bit ones are those the code keeps in DMEM scratch (0xde0 ..) or loads with LH / LB. */
+#define U32(x) ((uint32_t)(int32_t)(x))
+static inline int16_t spr_lh(const struct f3d_task *f, unsigned o) { return (int16_t)hle_dm16(f->t, f->L->geombuf + o); }
+static inline int8_t spr_lb(const struct f3d_task *f, unsigned o) { return (int8_t)hle_dm8(f->t, f->L->geombuf + o); }
+static inline void be32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+static inline void be16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+/* VMUDH VSAR VSAR, then x 0x200 as a fraction (VMUDL VMADM VMADN): the low half of a * b >> 7, as MFC2 gives it */
+static inline int32_t spr_mul7(int32_t a, int32_t b)
+{
+    return (int16_t)hle_uclamp(hle_mac_32xu16((int32_t)(int16_t)a * (int16_t)b, 0x200));
+}
+
+static int spr_flip(struct f3d_task *f, uint32_t w0, uint32_t w1)
+{
+    struct hle_task *t = f->t;
+    const unsigned B = f->L->geombuf;
+    if (!f->s6ok)
+        return hle_decline(t, "Sprite2D command before any class-0 command (s6 not set)");
+    hle_st8(t, B + 24, (uint8_t)(w0 >> 8));
+    hle_st8(t, B + 25, (uint8_t)w0);
+    hle_st16(t, B + 20, (uint16_t)(w1 >> 16));
+    hle_st16(t, B + 22, (uint16_t)w1);
+    return HLE_OK;
+}
+
+static int spr_draw(struct f3d_task *f, uint32_t w1)
+{
+    struct hle_task *t = f->t;
+    const unsigned B = f->L->geombuf;
+    uint8_t c[72];
+    int32_t fmt, siz, at, sx, a2, t1, s0, width, stride, offs, t2, t3, t6, t7, odd, x, a0, a1 = 0, a3, s1, s2, s4, s5, v1, v0, ft, fs;
+    int16_t wx, ss, s1m;
+    struct hle_pair ry, rx, p;
+    unsigned guard = 0;
+    if (!f->s6ok)
+        return hle_decline(t, "Sprite2D command before any class-0 command (s6 not set)");
+    hle_st16(t, B + 26, (uint16_t)(w1 >> 16));
+    hle_st16(t, B + 28, (uint16_t)w1);
+    fmt = spr_lb(f, 14);
+    siz = spr_lb(f, 15);
+    at = spr_lh(f, 22);
+    sx = spr_lh(f, 20);
+    if (MUT(571, siz == 3, 0))                          /* (the 32-bit image: its own width rule, no game draws one) */
+        return hle_decline(t, "Sprite2D: 32-bit image");
+    if (at <= 0 || sx <= 0)
+        return hle_decline(t, "Sprite2D: scale 0 or negative");
+    /* the TLUT of a colour-indexed image: SETTIMG, TILESYNC, SETTILE 7 at TMEM 0x100, LOADSYNC, LOADTLUT of 16 / 256 entries, PIPESYNC; then the other modes with the TLUT type */
+    {
+        uint32_t ttype = 0, omh;
+        if (fmt == 2) {
+            uint32_t n = siz == 1 ? 255 : 15;
+            memset(c, 0, 48);
+            be32(c + 0, 0xfd100000u);
+            be32(c + 4, seg(f, hle_dm32(t, B + 4)));
+            be32(c + 8, 0xe8000000u);
+            be32(c + 16, 0xf5000100u);
+            be32(c + 20, 0x07000000u);
+            be32(c + 24, 0xe6000000u);
+            be32(c + 32, 0xf0000000u);
+            be32(c + 36, 7u << 24 | MUT(572, n, 255u) << 14);
+            be32(c + 40, 0xe7000000u);
+            if (emit_blk(f, c, 48) != HLE_OK)
+                return HLE_DECLINE;
+            ttype = 0x8000;
+        }
+        omh = (hle_dm32(t, f->L->omh) & MUT(573, 0xffff3fffu, 0xffffffffu)) | ttype;
+        hle_st32(t, f->L->omh, omh);
+        be32(c, omh);
+        be32(c + 4, hle_dm32(t, f->L->oml));
+        if (emit_blk(f, c, 8) != HLE_OK)
+            return HLE_DECLINE;
+    }
+    /* the scales' reciprocals (VRCPH VRCPL VRCPH, doubled, a Newton step; lane 0 y, lane 1 x) and the width on the screen: x 1/16 x the width */
+    a2 = spr_lh(f, 28);
+    t1 = a2 & 3;
+    width = spr_lh(f, 10);
+    ry = hle_recip_refine((int32_t)(uint16_t)at);
+    rx = hle_recip_refine((int32_t)(uint16_t)sx);
+    p = hle_pair_acc(hle_mac_32xu16(hle_pair32(rx), 0x1000));
+    wx = hle_sclamp(hle_dot32x16(hle_pair32(p), (int16_t)width, 0, 0));
+    /* the rows one load fits: TMEM (256 words with a TLUT, else 512) over the 64-bit words of a row */
+    t3 = fmt == 2 ? 256 : 512;
+    offs = spr_lh(f, 16);
+    if (siz == 0)
+        s0 = (int32_t)(U32(width) << 2) + ((width & 1) << 2) + (((offs + width) & 1) << 2);
+    else if (siz == 1)
+        s0 = (int32_t)(U32(width) << 3);
+    else
+        s0 = (int32_t)(U32(width) << 4);
+    s0 = (int32_t)((U32(s0) + 63) >> 6);
+    {
+        struct hle_pair r2 = hle_recip_refine((int32_t)(uint16_t)s0);
+        t2 = hle_sclamp(hle_mac_32xu16(hle_pair32(r2), (uint16_t)t3));
+    }
+    if (t2 <= 0)
+        return hle_decline(t, "Sprite2D: a row does not fit TMEM");
+    t6 = spr_lh(f, 12);
+    odd = siz == 0 ? (offs & 1) : 0;
+    fs = spr_lb(f, 24);
+    ft = spr_lb(f, 25);
+    ss = (int16_t)(U32(fs ? odd + width - 1 : odd) << 5);
+    /* the left edge at 0, the right one at 4095 */
+    x = spr_lh(f, 26);
+    if (x <= 0) {
+        wx = (int16_t)(wx + x);
+        ss = (int16_t)(ss - spr_mul7(fs ? -x : x, sx));
+        hle_st16(t, B + 26, MUT(574, 0, (uint16_t)x));
+        x = spr_lh(f, 26);
+    }
+    if (wx - (4095 - x) > 0)
+        wx = (int16_t)(4095 - x);
+    if (x + wx <= 0)
+        return HLE_OK;
+    /* the first row and, with the t flip, the start of the fraction walk */
+    t7 = spr_lh(f, 18);
+    s1 = t7;
+    a0 = 0;
+    if (ft) {
+        int32_t m = hle_clamp16(t1 * at), z;
+        a1 = m;
+        a0 = -(m >> 6);
+        if (t1)
+            a0 += (int32_t)(U32(t1 - 2) << 4);
+        z = a0;
+        if (a0 == 0)
+            a0 -= 32;
+        a1 = (-a1) >> 7;
+        s1 += t6 - 1 + (z == 0) + (t1 != 0) + (z == 0 && at != 1024);
+    }
+    s1m = (int16_t)s1;
+    /* the bands: one load of t2 rows and a texture rectangle each */
+    v1 = a2;
+    for (;;) {
+        int32_t t4, last = 0;
+        int16_t d4, v7;
+        s1 = s1m;                                       /* (the row is kept in DMEM scratch between the bands: LH) */
+        if (++guard > 1024)
+            return hle_decline(t, "Sprite2D: more than 1024 bands");
+        s5 = v1;
+        if (s5 - 4094 >= 0)
+            return HLE_OK;
+        t1 = s5 & 3;
+        v0 = s5 - t1;
+        if (!ft)
+            s4 = a0 & 0x1f;
+        else {
+            s4 = (a1 & 0x1f) ? -1 : 0;
+            s4 = (int32_t)(U32(s4 + t2) << 5) + a0;
+            if ((int32_t)(U32(t2 - 1) << 5) - s4 < 0)
+                s4 -= 32;
+        }
+        t4 = hle_sclamp((hle_acc)hle_clamp16(t1 * at) * 0x200);
+        if (ft) {
+            a3 = s4 + t4;
+            d4 = (int16_t)(a3 + 1);
+        } else {
+            a3 = s4 - t4;
+            d4 = (int16_t)((int32_t)(U32(t2 - 1) << 5) - s4);
+        }
+        {
+            struct hle_pair q = hle_pair_acc(hle_mac_32xu16(hle_pair32(ry), 0x80));
+            v7 = hle_clamp16(hle_sclamp(hle_dot32x16(hle_pair32(q), d4, 0, 0)) + MUT(575, 4, 3));
+        }
+        v1 = (int32_t)(U32(s5 + v7) & ~3u);
+        if (v1 - 4095 >= 0)
+            return HLE_OK;
+        v7 = (int16_t)(v1 - s5);
+        if (ft) {
+            a1 = spr_mul7(at, v0 - v1) + a3;
+            s2 = s1;
+            if (((a0 | t1) & 0x1f) == 0 || ((a0 & 0x1f) == 0 && at != MUT(576, 1024, 1023)))
+                s2 -= 1;
+            s1 = s2 + 1 - t2;
+            a0 = a1;
+            if (s1 - t7 <= 0) {
+                a3 -= (int32_t)(U32(t7 - s1) << 5);
+                v1 = hle_sclamp(hle_mac_32x32((int32_t)0x80 * (int16_t)a3, hle_pair32(ry))) + s5;
+                if (at == 1024)
+                    v1 += 4;
+                last = 1;
+                s1 = t7;
+            }
+        } else {
+            s1 += (int32_t)(U32(a0) >> 5);
+            s2 = t2 - 1 + s1;
+            a0 = spr_mul7(at, v7) + s4;
+            if ((int32_t)((U32(a0) >> 5) + U32(s1) - U32(t7) - U32(t6)) >= 0) {
+                s2 = t6 + t7;
+                if (t1 == 0 && at - MUT(577, 1024, 1025) >= 0)
+                    s2 -= 1;
+                v1 = hle_sclamp(hle_mac_32x32((int32_t)0x1000 * (int16_t)t6, hle_pair32(ry))) + a2;
+                last = 1;
+            }
+        }
+        s1m = (int16_t)s1;
+        if (v1 >= 0) {
+            int32_t line, s3, t5, sh;
+            if (s5 < 0) {                               /* the top edge at 0 */
+                int32_t d = spr_mul7(-s5, at);
+                a3 += ft ? -d : d;
+                s5 = 0;
+            }
+            width = spr_lh(f, 10);
+            stride = spr_lh(f, 8);
+            if (siz == 0) {                             /* 4-bit images are loaded as 8-bit ones of half the width */
+                line = (int32_t)(((U32(width) << 2) + 63) >> 6);
+                s3 = 1;
+                sh = 1;
+                t5 = (int32_t)((U32(stride) + 1) >> 1);
+            } else {
+                line = (int32_t)(((siz == 1 ? U32(width) : U32(width) << 1) + 7) >> 3);
+                s3 = siz;
+                sh = 2;
+                t5 = stride;
+            }
+            offs = spr_lh(f, 16);
+            x = spr_lh(f, 26);
+            be32(c + 0, 0xfd000000u | (uint32_t)(uint8_t)((U32(fmt) << 2 | U32(s3)) << 3) << 16 | (uint16_t)(t5 - 1));
+            be32(c + 4, seg(f, hle_dm32(t, B + 0)));
+            be32(c + 8, 0xf5000000u | ((U32(fmt) << 29 | U32(s3) << 27 | U32(line) << 17) >> 8));
+            be32(c + 12, 0x07080200u);
+            be32(c + 16, 0xe6000000u);
+            be32(c + 20, 0);
+            be32(c + 24, 0xf4000000u | ((U32(offs) << sh << 20 | U32(s1) << 10) >> 8));
+            be32(c + 28, 7u << 24 | U32(width + offs - 1) << MUT(578, sh, 2) << 12 | U32(s2) << 2);
+            be32(c + 32, 0xe7000000u);
+            be32(c + 36, 0);
+            be32(c + 40, 0xf5000000u | ((U32(fmt) << 29 | U32(siz) << 27 | U32(line) << 17) >> 8));
+            be32(c + 44, 0x00080200u);
+            be32(c + 48, 0xf2000000u);
+            be32(c + 52, U32(width - 1) << 14 | U32(s2 - s1) << 2);
+            be32(c + 56, 0xe4000000u | ((U32(wx + x) << 20 | U32(v1) << 8) >> 8));
+            be32(c + 60, U32(x) << 12 | U32(s5));
+            be16(c + 64, (uint16_t)ss);
+            be16(c + 66, (uint16_t)a3);
+            be16(c + 68, (uint16_t)(fs ? -sx : sx));
+            be16(c + 70, (uint16_t)(ft ? -at : MUT(579, at, at + 1)));
+            if (emit_blk(f, c, 72) != HLE_OK)
+                return HLE_DECLINE;
+        }
+        if (last)
+            return HLE_OK;
+    }
+}
+
 /* the end of the display list: pops a call, or ends the task. Returns 1 when the task ended. */
 static int enddl(struct f3d_task *f)
 {
@@ -573,6 +851,10 @@ static unsigned classify(const struct f3d_build *b, int cls0, unsigned h)
         return cls0 ? K3_NOP0 : K3_NOP;
     if (cls0 && b->pal_pc && h == b->pal_pc)
         return K3_PAL;
+    if (!cls0 && b->spr && h == b->spr_draw)
+        return K3_SDRAW;
+    if (!cls0 && b->spr && h == b->spr_flip)
+        return K3_SFLIP;
     for (k = F3PC_mtx; k < F3_NPC; k++)
         if (b->pc[k] && h == b->pc[k]) {
             unsigned kd = kind_of_pc[k];
@@ -629,6 +911,8 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
     t->fam = &f;
     if (hle_dm32(t, 0xfc4) & 1)
         return hle_decline(t, "yielded task");
+    if (b->spr && (*t->cr[4] & 0x80))
+        return hle_decline(t, "yield request pending");
     if (L->cmdbuf <= L->vtx_base || f3d_nslots(L) > 32)
         return hle_decline(t, "the build's vertex buffer is not 1 .. 32 slots");
     f.geom_end = geom_dead_end(u, L->geombuf);
@@ -689,15 +973,18 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
         kd = f.kind[op];
         if (op < 0x40) {                                /* class 0: a geometry DMA is started for every one of them; then the handler */
             /* (not issued in the lean mode; the operand of a game is a matrix or at most 16 vertices (length field 0x100, 264 bytes), and the buffer's dead range reaches past that: a longer one leaves live DMEM different) */
-            if (MUT(236, (((w0 & 0x1ff) | 7) + 1) > (unsigned)(f.geom_end - L->geombuf) || f.geom_end <= L->geombuf, 0))
+            if (!b->spr && MUT(236, (((w0 & 0x1ff) | 7) + 1) > (unsigned)(f.geom_end - L->geombuf) || f.geom_end <= L->geombuf, 0))
                 return hle_decline(t, "class-0 operand longer than the geometry buffer's dead range");
             if (kd == K3_BAD)
                 return hle_decline(t, "unsupported class-0 opcode");
+            f.s6ok = 1;
+            if (b->spr)
+                flush_pending(&f);                      /* (Sprite2D: the DMA registers end as the microcode's last DMA leaves them, so the reads stay in order with the flushes) */
         } else if (kd == K3_BAD)
             return hle_decline(t, "unsupported class-2 opcode");
         switch (kd) {
         case K3_NOP0:
-            if (f.exact)
+            if (f.exact || MUT(580, b->spr, 0))         /* (Sprite2D: the uSprite is the operand of G_SPRITE2D_BASE, a class-0 no-op) */
                 hle_dma_read(t, L->geombuf, seg(&f, w1), w0 & 0x1ff);
             break;
         case K3_NOP:
@@ -707,7 +994,7 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
         case K3_VTX: { PR_BEGIN(); int r = cmd_vtx(&f, w0, w1); PR_END(PR_VTX); if (r != HLE_OK) return HLE_DECLINE; break; }
         case K3_DL: {
             int d = (int8_t)hle_dm8(t, L->depth);
-            if (f.exact)
+            if (f.exact || MUT(581, b->spr, 0))
                 hle_dma_read(t, L->geombuf, seg(&f, w1), w0 & 0x1ff);
             if (((w0 >> 16) & 0xff) == 0) {                  /* a call */
                 if (d > 36)
@@ -737,6 +1024,14 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
             break;
         case K3_TRI4:
             if (cmd_tri4(&f, w0, w1) != HLE_OK)
+                return HLE_DECLINE;
+            break;
+        case K3_SDRAW:
+            if (spr_draw(&f, w1) != HLE_OK)
+                return HLE_DECLINE;
+            break;
+        case K3_SFLIP:
+            if (spr_flip(&f, w0, w1) != HLE_OK)
                 return HLE_DECLINE;
             break;
         case K3_HALF2:
@@ -824,7 +1119,9 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
         if (f.gp <= 0) {                                /* the buffer is used up (or a list change): the next 40 commands */
             if (f.k0 & 7)
                 return hle_decline(t, "display list address not 8-byte aligned");
-            if (f.exact)
+            if (b->spr)
+                flush_pending(&f);
+            if (f.exact || MUT(582, b->spr, 0))
                 hle_dma_read(t, L->cmdbuf, f.k0, 319);
             f.gp = 320;
             if (MUT(243, ring_hit(&f, f.k0, 320), 0))
@@ -842,8 +1139,9 @@ end:
     if (g_pr.on && ++g_pr.runs % 500 == 0)
         pr_dump();
     flush_pending(&f);
-    /* the end of the task: the overlay 3 code is loaded and runs: SP_STATUS gets SIG2, BREAK */
-    load_overlay(&f, 3);
+    /* the end of the task: the overlay 3 code is loaded and runs (Sprite2D: the code is in the text): SP_STATUS gets SIG2, BREAK */
+    if (!b->spr)
+        load_overlay(&f, 3);
     hle_mtc0(t, 4, 0x4000);
     hle_break(t, b->pc[F3PC_brk] + 4);
     return HLE_OK;
@@ -898,6 +1196,16 @@ static const struct f3d_build l_pd = { .lay = &f3d_layout_pd,
     .pc = { 0x060, 0x0a8, 0x7b8, 0x3b4, 0x530, 0x540, 0x750, 0x24c, 0, 0x358, 0x35c, 0x350, 0, 0x338, 0x328, 0x308, 0x2c8, 0x2c0, 0x29c, 0x284, 0, 0, 0x20c },
     .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 4, .vtx12 = 1, .no_flat = 1, .pal = 0x5e0, .pal_pc = 0x784, .load_key = 0xdfe1a189dd6954e5ull };
 
+/* Sprite2D (2.0H 02-12-97; docs/ucode-sprite2d.md): the 2.0H layout, the F3D loop without the geometry (MTX, MOVEMEM, VTX, TRI1, POPMTX, CULLDL lead to the no-op), G_SPRITE2D_DRAW 0xbd and
+ * _SCALEFLIP 0xbe, the task's end in the text. Two transports of the same code: XBUS (the RDP reads a ring in DMEM; Glover, Flying Dragon, Hiryuu no Ken Twin, Midway's Greatest Arcade Hits,
+ * Nushi Zuri 64, WCW Nitro) and the FIFO in RDRAM (one DMA per block; Wipeout 64, Ide Yosuke no Mahjong Juku, Utchan Nanchan, Heiwa Pachinko World 64, Super Robot Spirits), 0x28 .. 0x48 further on */
+static const struct f3d_build l_spr_x = { .lay = &f3d_layout_h,
+    .pc = { 0x10c, 0x154, 0x184, 0, 0, 0, 0xee8, 0, 0, 0xe84, 0xe88, 0xe7c, 0, 0xe64, 0xe54, 0xe34, 0xdf4, 0xdec, 0xdc8, 0xdb0, 0, 0, 0 },
+    .vptr_mul = 4, .xbus = 1, .spr = 1, .spr_draw = 0x340, .spr_flip = 0x318 };
+static const struct f3d_build l_spr_f = { .lay = &f3d_layout_h,
+    .pc = { 0x150, 0x198, 0x1c8, 0, 0, 0, 0xf10, 0, 0, 0xeb4, 0xeb8, 0xeac, 0, 0xe94, 0xe84, 0xe64, 0xe24, 0xe1c, 0xdf8, 0xde0, 0, 0, 0 },
+    .vptr_mul = 4, .spr = 1, .spr_draw = 0x388, .spr_flip = 0x360 };
+
 /* DMEM dead at the end of a task: scratch and leftovers (docs/ucode-f3d.md 11); the justification of each range is the poison proof (ARMLET_DMEM_POISON, docs/testing.md), the
  * references are to docs/ucode-f3d.md. The fourth byte of each transformed light direction (and of its copy) is a leftover of the vector registers the relight reads (7.2), never read:
  * slot k of the lookat and light vectors at 0x1b0 + 0x20 k, k = 0 .. 9 */
@@ -951,6 +1259,26 @@ F3D_UCODE_R(l_f3d_wr, 0xfb483893c5b0ad3dull, "Fast3D 2.0D (Wave Race 64)", l_wr,
 F3D_UCODE_R(l_f3d_mm, 0x4212d63f6e483348ull, "Fast3D 2.0H (Mischief Makers, War Gods; XBUS)", l_mm, l_dead_tt, 0, .flags = HLE_F_XBUS_OK);
 F3D_UCODE(l_f3d_tt, 0x0b574ecb06d75978ull, "Fast3D 2.0H (Tetrisphere)", l_tt, l_dead_tt);
 F3D_UCODE(l_f3d_pd, 0xeb2cc8ed91b299e1ull, "Fast3D 2.0G-based (Perfect Dark)", l_pd, l_dead_pd);
+
+/* Sprite2D: the class-0 operands, the command buffer and the uSprite are DMAed as the microcode does; dead are the output buffer / ring behind the last command and the draw's scratch (0xde0 ..).
+ * One build per transport; the ids differ in what the games link behind the code (text 0xe98 / 0xec4 on) and, in five of them, in the order of two words of the loop head (s6 is set for every command) */
+static const struct hle_dead_range l_dead_spr[] = {
+    { 0x9e0, 0xfc0 },
+};
+#define SPR_X(var, ident, nm) F3D_UCODE_R(var, ident, "Sprite2D 2.0H XBUS (" nm ")", l_spr_x, l_dead_spr, 0, .flags = HLE_F_XBUS_OK)
+#define SPR_F(var, ident, nm) F3D_UCODE(var, ident, "Sprite2D 2.0H (" nm ")", l_spr_f, l_dead_spr)
+SPR_X(l_spr_gl, 0x9d0d289ffc583535ull, "Glover");
+SPR_X(l_spr_fd, 0x956a4baed781f67dull, "Flying Dragon");
+SPR_X(l_spr_hk, 0x8ad3e0e14660edabull, "Hiryuu no Ken Twin");
+SPR_X(l_spr_mg, 0x3a51cfe97cf42447ull, "Midway's Greatest Arcade Hits");
+SPR_X(l_spr_nz, 0x9974d2a80e6c6caaull, "Nushi Zuri 64");
+SPR_X(l_spr_wn, 0x1d0dcce55a3b8813ull, "WCW Nitro");
+SPR_X(l_spr_wn2, 0xb4da110fcc48b964ull, "WCW Nitro");
+/* (Heiwa Pachinko World 64 and Super Robot Spirits: a new id per task, the live text and data image of Wipeout 64 USA's: docs/design.md "Texts alike") */
+F3D_UCODE_R(l_spr_wo, 0x968dec0ebeb0d8c7ull, "Sprite2D 2.0H (Wipeout 64 USA)", l_spr_f, l_dead_spr, 0xfe8, .live_sig = 0x70bb76f1ee8cd63bull, .live_did = 0x31edf703a315edeaull);
+SPR_F(l_spr_woe, 0xb9d4574b504183f1ull, "Wipeout 64 EU");
+SPR_F(l_spr_iy, 0x44543debdf028127ull, "Ide Yosuke no Mahjong Juku");
+SPR_F(l_spr_un, 0x1b4218b6bac6c9b8ull, "Utchan Nanchan");
 F3D_UCODE(l_f3d_ge, 0x538f79d8ff151c3eull, "Fast3D 2.0G (GoldenEye 007)", l_ge, l_dead_sm64);
 
 #endif

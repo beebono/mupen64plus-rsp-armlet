@@ -1185,3 +1185,38 @@ commands on the interpreter (`l3_line`) with G_VTX's vector state replayed. Desk
 | native share (`ARMLET_HLE_STATS`, last print) | every game all but its first task, **0 declined**: Wipeout 64 3263 of 3264, Hiryuu no Ken Twin 1215 of 1216, Hamster 3583 of 3584, Nintama 3711 of 3712, Pro Mahjong 3711 of 3712, SD Hiryuu 3007 of 3008, Body Harvest 2815 of 2816, Madden 64 2495 of 2496, 2000 2047 of 2048, 2001 2623 of 2624, 2002 2047 of 2048. With the lines declined (`F3DEX_L3_NOLINES=1`, a measurement aid) Madden 64 .. 2002 ran 15 .. 25 % native |
 | the interpreted lines against the JIT, rgdsplus (aarch64 bundle, `performance` governor, 58 s from boot, CPU ticks of the main thread / the process, 3 repeats alternated) | Madden NFL 2000: 2140 / 4108 interpreted, 2228 / 4760 declined (main -4 %, process -14 %); Madden 64: 2179 / 4640 against 2384 / 6127 (-9 %, -24 %); both at full speed either way. Desktop (shim RSP time, 3700 frames): within 1 %. So no native line kernel for now |
 | F3DEX 1.x regression | the 10 builds with a snapshot, 30 synthetic seeds each: all equal; `derive_check.sh`, `derive_c_check.sh`: output unchanged (the L3DEX builds are no references: `UL`, not `U`) |
+
+## Sprite2D 2.0H (2026-11-08; docs/ucode-sprite2d.md)
+
+Builds `l_spr_x` (XBUS: Glover, Flying Dragon, Hiryuu no Ken Twin, Midway's Greatest Arcade Hits, Nushi Zuri 64, WCW Nitro) and `l_spr_f` (FIFO: Wipeout 64 USA / EU, Ide Yosuke no Mahjong
+Juku, Utchan Nanchan; Heiwa Pachinko World 64 and Super Robot Spirits by the live signature of `968d`) on the F3D front-end. Desktop x86_64, `GfxMode=hle`.
+
+| check | result |
+|---|---|
+| captured tasks (`ARMLET_HLE_CAPTURE`, every 3rd, 60 s per game; `test-output/sprite2d/cap`) | **3504 of 3504 Sprite2D tasks equal** to the recorded JIT result, 0 declined (the 11 games with a registered id); Heiwa's 470 and Super Robot Spirits' 524 churning texts through the alias: all equal |
+| perturbed tasks (`tools/hle/fuzz_sprite2d.py`: the uSprite, the scales and flips, the positions; replayed with `--oracle` by `tools/rsp2c/replay_each.sh`) | 610 tasks: **510 equal, 0 differ**, 100 declined (32-bit images 55, scale 0 or negative 40, a row that does not fit TMEM 5); the first set, with the wild values in every variant: 99 equal, 0 differ, 257 declined |
+| mutations 570 .. 582 (`tools/hle/mutcheck_sprite2d.sh` on 361 captured tasks, `FUZZ=` the perturbed set) | all caught: 570 (the FIFO batch's last block not DMAed last) 84 tasks, 572 (TLUT count) 197, 573 (TLUT type not cleared) 31, 574 (x := 0 not stored) 27, 575 (the band's +4) 143, 576 (t flip, scale 1.0 test) 2, 577 (last band, scale test) 257, 578 (LOADTILE shift) 197, 579 (dtdy) 287, 580 / 581 / 582 (the class-0 / G_DL / refill DMA not done) 355 / 5 / 352; 571 (the 32-bit decline removed) by the perturbed tasks: 2 of the 10 32-bit ones differ |
+| `ref` against `armlet-hle`, 3700 frames (hash, state, 6 shots, audio) | **identical**: Glover, Flying Dragon, Hiryuu no Ken Twin, Midway's Greatest Arcade Hits, Nushi Zuri 64, WCW Nitro, Wipeout 64 USA and EU, Heiwa Pachinko World 64, Ide Yosuke, Utchan Nanchan, Super Robot Spirits. `ARMLET_HLE_VERIFY=1`: identical, no mismatch |
+| harness fixes the gate needed | the shim's mask list held 64 ucodes and the Sprite2D entries made it 67: the last ones (two F3DEX2 builds, the `EXTRA_MASKS` of a latched build) were dropped silently (Nushi Zuri's hash differed from call 471, state identical). Now 256, with a warning. The masks of the alias texts: `--masks` prints an `L<signature>.<data id>` entry for a build with `live_sig`, which the shim applies to texts with that live part (Heiwa's and Super Robot Spirits' hashes differed in the dead ring before) |
+| native share, 30 s from boot (`ucode_coverage_run.sh`) | Glover 1535 / 1536, Hiryuu 1279 / 1280, Midway 1663 / 1664, WCW Nitro 895 / 896, Wipeout USA 1791 / 1792, EU 1919 / 1920, Ide Yosuke 767 / 768, Utchan Nanchan 5119 / 5120, Heiwa 1087 / 1088, Super Robot Spirits 639 / 640 (the hle counters: the per-ucode table does not take the churning ids); Flying Dragon 76.6 % (its L3DEX 1.23 `f7e9` is not registered), Nushi Zuri 85.6 % (its F3DEX fifo 2.05 `9798` latches after 217 tasks) |
+| front-end against the JIT (`--bench 200`, one task each, desktop under load) | Glover 1.88x, Midway 2.85x, Hiryuu 3.13x, Wipeout 5.52x, Heiwa 6.57x |
+
+**Timing, rgdsplus** (rg35xxsp-toolchain builds, `performance` governor; KIND `time`, frame 1500, the same RSP calls in both builds; old = da31d6f, where these texts ran on the JIT; the order old, new, new,
+old, old, new; mean of 3 each, ms per frame; RSP is the time in `DoRspCycles`, which includes the video plugin's work on the lists it is handed):
+
+| game | RSP old -> new | emu thread | process |
+|---|---|---|---|
+| Glover | 0.715 -> 0.638 (-10.8 %) | 4.503 -> 4.432 (-1.6 %) | 8.890 -> 8.787 (-1.2 %) |
+| Flying Dragon | 5.024 -> 4.860 (-3.3 %) | 11.208 -> 11.072 (-1.2 %) | 27.012 -> 26.726 (-1.1 %) |
+| Hiryuu no Ken Twin | 7.942 -> 6.672 (-16.0 %) | 10.887 -> 9.752 (-10.4 %) | 27.664 -> 22.023 (-20.4 %) |
+| Midway's Greatest Arcade Hits | 3.098 -> 2.270 (-26.7 %) | 6.233 -> 5.405 (-13.3 %) | 15.783 -> 15.052 (-4.6 %) |
+| Nushi Zuri 64 | 3.347 -> 3.260 (-2.6 %) | 7.998 -> 7.898 (-1.3 %) | 22.792 -> 22.679 (-0.5 %) |
+| WCW Nitro | 2.574 -> 2.422 (-5.9 %) | 6.259 -> 6.155 (-1.7 %) | 15.256 -> 15.150 (-0.7 %) |
+| Wipeout 64 (USA) | 1.321 -> 0.977 (-26.0 %) | 7.181 -> 6.957 (-3.1 %) | 11.381 -> 10.923 (-4.0 %) |
+| Heiwa Pachinko World 64 | 4.859 -> 4.745 (-2.4 %) | 8.499 -> 8.409 (-1.1 %) | 20.775 -> 20.695 (-0.4 %) |
+| Ide Yosuke no Mahjong Juku | 1.198 -> 0.855 (-28.7 %) | 3.933 -> 3.567 (-9.3 %) | 13.075 -> 12.711 (-2.8 %) |
+| Utchan Nanchan | 1.452 -> 1.250 (-14.0 %) | 4.693 -> 4.541 (-3.2 %) | 12.177 -> 11.882 (-2.4 %) |
+| Super Robot Spirits | 0.845 -> 0.684 (-19.0 %) | 4.080 -> 3.900 (-4.4 %) | 11.347 -> 11.163 (-1.6 %) |
+
+Every game is faster on all three measures, the spreads are 0.002 .. 0.09 ms. Where the RSP gain is small it is probably elsewhere (not measured): Flying Dragon's L3DEX 1.23 and Nushi Zuri's F3DEX fifo 2.05 run on the JIT, Heiwa's lists are
+large sprites (the video plugin's work). rg35xxsp not measured.

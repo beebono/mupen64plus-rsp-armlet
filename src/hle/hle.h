@@ -111,6 +111,7 @@ struct hle_ucode {
     const struct hle_dead_range *dead;  /* DMEM masks, or NULL */
     unsigned n_dead;
     struct hle_gate *gate;          /* a build the probe derived: which command kinds it may run (latch policy); NULL for the registered builds (everything) */
+    uint64_t live_sig, live_did;    /* the live signature of the text (ucode_live.c) and the data image's id: another text with both runs this build (armlet_hle_alias; 0: by the id only) */
 };
 
 /* Registration: a table entry in the section "hle_ucodes" (no shared file to edit). */
@@ -217,6 +218,10 @@ int hle_interp_task(struct hle_task *t);
 
 /* the table (hle_core.c) */
 const struct hle_ucode *armlet_hle_find(uint64_t id);
+/* A text with no table entry whose live part and data image are those of a registered build with live_sig (games that link changing variables behind the code: a new id per task,
+ * docs/design.md "Texts alike"): armlet_hle_find finds that build by the text's id from then on. ta / da / ds: the task's text, data and data size; ba / bsz its boot ucode. */
+struct armlet_ctx;
+void armlet_hle_alias(const struct armlet_ctx *c, uint64_t id);
 const struct hle_ucode *armlet_hle_next(const struct hle_ucode *prev);   /* the registered builds in turn (prev NULL: the first); NULL at the end */
 /* the handler dispatch.c calls for a task of a ucode with a table entry (gfx_ucode.c): nonzero when the task was completed natively */
 int armlet_hle_run(struct armlet_ctx *c, const struct armlet_ucode_id *u);

@@ -42,6 +42,8 @@ struct f3d_build {
     uint8_t vtx12;                      /* Perfect Dark: G_VTX reads 12-byte records (f3d_load_vin12) from the operand at + (w1 & 4), the colour from the palette at `pal`; not in the derivation's record */
     uint8_t no_flat;                    /* Perfect Dark: no flat shading (the triangle code takes each vertex's colour whatever the smooth bit) */
     uint16_t pal, pal_pc;               /* Perfect Dark: the palette's DMEM address and the handler of class-0 op 7, which copies the operand there, or 0 */
+    uint8_t spr;                        /* Sprite2D (2.0H; docs/ucode-sprite2d.md): no geometry, the uSprite lives in the geometry buffer (every class-0 DMA is done), no overlay 3 (the task ends at brk) */
+    uint16_t spr_draw, spr_flip;        /* Sprite2D: the handlers of G_SPRITE2D_DRAW (0xbd) and G_SPRITE2D_SCALEFLIP (0xbe) */
     uint64_t load_key;                  /* FNV-1a-64 of the text's first 0xf48 bytes (the derivation's record key; 0: no dump of the text) */
 };
 

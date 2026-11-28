@@ -7,7 +7,8 @@
  *                     workers of the video plugin write RDRAM asynchronously)
  *   RSPT_MASKS="<ucode id>:<lo>-<hi>,<lo>-<hi>;..."  DMEM byte ranges (hex) that are zeroed before the hash of a graphics task of that ucode: the DMEM that the task-level native path
  *                     declares dead (docs/design.md, "DMEM masks"); the reference runs use the same list, so the hash streams stay comparable. The ucode is identified like
- *                     src/gfx_ucode.c does (FNV-1a over the text words). armlet-native-replay --masks prints the list.
+ *                     src/gfx_ucode.c does (FNV-1a over the text words). armlet-native-replay --masks prints the list. An entry "L<signature>.<data id>:..." applies to the texts
+ *                     with that live signature (src/ucode_live.c) and data image that no id entry names (the texts armlet_hle_alias takes as a registered build).
  *   RSPT_DEADTEXT=mask|poison  the words of a graphics task's 4 KiB text that src/ucode_live.c calls dead. The boot load puts those of text 0 .. 0xf80 into IMEM: "poison"
  *                     fills them with fresh junk in RDRAM before every call of the task and puts back the ones still holding it afterwards (the CPU never sees it), and both modes
  *                     zero their IMEM words in the RSPT_HASH of every call up to the next graphics task: a mask run and a poison run must give the same stream (never executed).
@@ -37,10 +38,10 @@
 static void *h;
 static FILE *lg, *hl, *sl;
 static int hash_rdram;
-#define MAX_MASK_UCODES 64
+#define MAX_MASK_UCODES 256
 #define MAX_MASK_RANGES 64
 static struct {
-    unsigned long long id;
+    unsigned long long id, lsig, ldid;  /* lsig / ldid: an "L<live signature>.<data id>" entry (texts taken as a registered build by their live part, src/hle/hle_core.c armlet_hle_alias) */
     unsigned n, lo[MAX_MASK_RANGES], hi[MAX_MASK_RANGES];
 } masks[MAX_MASK_UCODES];
 static unsigned n_masks;
@@ -116,7 +117,12 @@ EXPORT m64p_error CALL PluginStartup(m64p_dynlib_handle ch, void *ctx, void (*cb
             char *colon = strchr(e, ':'), *r, *save2 = NULL;
             if (!colon)
                 continue;
-            masks[n_masks].id = strtoull(e, NULL, 16);
+            if (*e == 'L') {
+                char *dot;
+                masks[n_masks].lsig = strtoull(e + 1, &dot, 16);
+                masks[n_masks].ldid = *dot == '.' ? strtoull(dot + 1, NULL, 16) : 0;
+            } else
+                masks[n_masks].id = strtoull(e, NULL, 16);
             for (r = strtok_r(colon + 1, ",", &save2); r && masks[n_masks].n < MAX_MASK_RANGES; r = strtok_r(NULL, ",", &save2)) {
                 unsigned lo, hi;
                 if (sscanf(r, "%x-%x", &lo, &hi) == 2) {
@@ -126,6 +132,8 @@ EXPORT m64p_error CALL PluginStartup(m64p_dynlib_handle ch, void *ctx, void (*cb
             }
             n_masks++;
         }
+        if (e)
+            fprintf(stderr, "rsp-shim: more than %d RSPT_MASKS entries, the rest are ignored\n", MAX_MASK_UCODES);
     }
     hash_rdram = getenv("RSPT_RDRAM") && *getenv("RSPT_RDRAM") == '1';
     if (getenv("RSPT_DEADTEXT"))
@@ -166,9 +174,31 @@ static void mask_identify(void)
         unsigned long long id = 0xcbf29ce484222325ull;
         for (i = 0; i < 0x1000; i += 4)
             id = (id ^ *(const unsigned *)(rinfo.RDRAM + ((addr + i) & 0x7ffffc))) * 0x100000001b3ull;
+        int hit = 0, have = 0;
+        unsigned long long sig = 0, did = 0;
         for (k = 0; k < n_masks; k++)
-            if (masks[k].id == id)
+            if (masks[k].id && masks[k].id == id)
+                sticky[k] = hit = 1;
+        for (k = 0; !hit && k < n_masks; k++) {
+            if (!masks[k].lsig)
+                continue;
+            if (!have) {
+                const unsigned char *dm = rinfo.DMEM;
+                unsigned da = *(const unsigned *)(dm + 0xfd8) & 0x7ffffc, ds = *(const unsigned *)(dm + 0xfdc);
+                struct armlet_live l;
+                if (!ds || ds > 0x1000)
+                    ds = ds ? 0x1000 : 0x800;
+                ds = (ds + 3) & ~3u;
+                did = 0xcbf29ce484222325ull;
+                for (i = 0; i < ds; i += 4)
+                    did = (did ^ *(const unsigned *)(rinfo.RDRAM + ((da + i) & 0x7ffffc))) * 0x100000001b3ull;
+                armlet_ucode_live(rinfo.RDRAM, addr, da, ds, *(const unsigned *)(dm + 0xfc8), *(const unsigned *)(dm + 0xfcc), &l);
+                sig = armlet_ucode_live_sig(rinfo.RDRAM, addr, &l);
+                have = 1;
+            }
+            if (masks[k].lsig == sig && masks[k].ldid == did)
                 sticky[k] = 1;
+        }
     }
 }
 

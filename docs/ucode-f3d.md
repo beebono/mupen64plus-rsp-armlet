@@ -2049,3 +2049,7 @@ What differs from GoldenEye, apart from addresses:
 - **Not in the derivation's record:** `vtx12`, `no_flat`, `pal` and `pal_pc`.
 - **So `dbuild_make` refuses Perfect Dark as a primary reference.** A derived build would read other vertices instead of declining.
 - **As a reference** it gives GoldenEye's G_TRI4 to the derivation, so GoldenEye's own leave-one-out now has 4 unexplained words (was 17).
+
+## 17. Sprite2D (2026-11-08)
+
+The 2.0H texts that the coverage sweep counted as a custom "F3D 2.0H" engine (Glover's `9d0d` and Wipeout's `968d` among them; section 10.1 had Glover's as Sprite2D) are the 2.0H SDK's sprite microcode on this front-end's skeleton: [ucode-sprite2d.md](ucode-sprite2d.md).

@@ -40,6 +40,7 @@ bool armlet_gfx_try_native(struct armlet_ctx *c)
     }
 
     u = armlet_gfx_identify(c, &is_new);
+    armlet_hle_alias(c, u->id);                         /* (a text taken as a registered build by its live part: Heiwa Pachinko World 64, Super Robot Spirits) */
     n = armlet_gfx_native_find(u->id);
     if (armlet_dmem32(c, ARMLET_TASK_FLAGS) & 1) {
         /* a yielded task resumed (Gauntlet Legends: the audio task takes the RSP in the middle of nearly every graphics task): a family that takes it up runs it (the boot code's
