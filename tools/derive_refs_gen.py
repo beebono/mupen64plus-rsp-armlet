@@ -21,7 +21,14 @@ import derive_f2 as F2  # noqa: E402
 import derive_lib as L  # noqa: E402
 import rsp_isa as isa  # noqa: E402
 
-GEN_VERSION = 3
+GEN_VERSION = 4
+
+
+def ov0(it):
+    """overlay 0 of a Fast3D / F3DEX 1.x reference (derive_f1d.tail_cut), (0, 0) for the other families"""
+    import derive_f1d as D1
+    sp = D1.ov0_span(it) if getattr(it.rec, "fam", "") in ("f3d", "f3dex1") and hasattr(it, "data") else None
+    return sp or (0, 0)
 M64 = 0xffffffffffffffff
 
 
@@ -203,8 +210,8 @@ def generate(dumps):
     P("const unsigned derive_n_recs = %d;" % len(recs))
     P("const struct derive_ref derive_refs[%d] = {" % len(refs))
     for it, fi, woff, segs, jt_off, set_ref in refs:
-        P("    { .name = \"%s\", .rec = %d, .n = %d, .nsegs = %d, .segs = { %s }, .woff = %d, .jt = %d, .set_off = { %d, %d }, .set_n = { %d, %d } }," % (
-            it.name, rec_index[it.rec.name], img_n(it), len(segs), ", ".join("{ 0x%x, %d, %d, 0x%x }" % s for s in segs), woff, jt_off, set_ref[0][0], set_ref[1][0], set_ref[0][1], set_ref[1][1]))
+        P("    { .name = \"%s\", .rec = %d, .n = %d, .nsegs = %d, .segs = { %s }, .woff = %d, .jt = %d, .set_off = { %d, %d }, .set_n = { %d, %d }, .ov0_off = 0x%x, .ov0_len = 0x%x }," % ((
+            it.name, rec_index[it.rec.name], img_n(it), len(segs), ", ".join("{ 0x%x, %d, %d, 0x%x }" % s for s in segs), woff, jt_off, set_ref[0][0], set_ref[1][0], set_ref[0][1], set_ref[1][1]) + ov0(it)))
     P("};")
     P("const unsigned derive_n_refs = %d;" % len(refs))
     return "\n".join(o) + "\n", len(words), len(shapes)

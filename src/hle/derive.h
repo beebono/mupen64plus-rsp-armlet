@@ -20,7 +20,7 @@ extern "C" {
 #endif
 
 /* bump when the derivation's decisions change (the cache is keyed with it) */
-#define DERIVE_TOOL_VERSION 6
+#define DERIVE_TOOL_VERSION 7
 
 enum { DERIVE_NONE = 0, DERIVE_NEAR = 1, DERIVE_EXACT = 2 };
 enum { DERIVE_F3DEX2 = 0, DERIVE_F3DEX1 = 1, DERIVE_F3D = 2, DERIVE_AUTO = -1 };

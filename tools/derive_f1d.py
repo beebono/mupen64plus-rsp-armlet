@@ -1,5 +1,7 @@
 """The F3DEX 1.x (F3DEX / F3DLX / .NoN, 0.95 .. 1.23) family of tools/derive_build.py (src/hle/f3dex.c, f3dex_bld.h), and the record class it shares with the F3D family (tools/derive_f3d.py).
 The derivation is the same alignment as for F3DEX2; the attributes are read from the text."""
+import struct
+
 import derive_f2 as F2
 import derive_lib as L
 import rsp_isa as isa
@@ -222,6 +224,66 @@ def geom_guarded(P, lay):
     return out
 
 
+def ov0_span(I):
+    """(text offset, bytes in the 4 KiB image) of overlay 0, the loop head code that the microcode loads to IMEM 0 (descriptor at DMEM 8), or None when the data has no such descriptor"""
+    d = I.data
+    if len(d) < 16:
+        return None
+    off, b = struct.unpack(">II", d[8:16])
+    ln = ((b >> 16) & 0xfff) + 1
+    if (b & 0xfff) != 0 or not 0x800 <= off < 0x1000 or ln > 0x100 or (off & 3):
+        return None
+    return off, min(ln, 0x1000 - off)
+
+
+def tail_cut(P):
+    """The image is the first 4 KiB of the text, and overlay 0 sits at a text offset that differs between builds: what follows it in the image is the start of overlay 1, of which each build's image
+    holds another amount (none of it runs at the image's pcs), and a late overlay 0 is itself cut short. Past the part of overlay 0 that both images hold nothing is compared:
+    -> (the unknown's word indices, the reference's word indices) that are not judged"""
+    su, sr = ov0_span(P.U), ov0_span(P.R)
+    if su is None or sr is None:
+        return frozenset(), frozenset()
+    shared = min(su[1], sr[1])
+    return frozenset(range((su[0] + shared) >> 2, 1024)), frozenset(range((sr[0] + shared) >> 2, 1024))
+
+
+def shared_gaps(prim, order, xr):
+    """Reference-only words of the primary reference that another reference lacks in the same place: a run (under 16 words) between two words that the unknown has next to each other, and that
+    some other reference has next to each other too (nops aside). The unknown's code there is that registered build's, not the primary's with something missing (G_POPMTX's stale-flag store,
+    G_PERSPNORMALIZE's handler, the near-plane code of the NoN builds). -> the set of those reference words"""
+    R, U = prim.R.img, prim.U.img
+    out = set()
+    runs = []
+    for i in sorted(xr):
+        if runs and runs[-1][-1] == i - 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+
+    def only_nops(img, lo, hi):
+        return hi > lo and all(img.w[k] == 0 for k in range(lo + 1, hi))
+    for run in runs:
+        if len(run) >= 16:
+            continue
+        lo, hi = run[0] - 1, run[-1] + 1
+        while lo >= 0 and lo not in prim.pr and R.w[lo] == 0:
+            lo -= 1
+        while hi < R.n and hi not in prim.pr and R.w[hi] == 0:
+            hi += 1
+        if lo < 0 or hi >= R.n or lo not in prim.pr or hi not in prim.pr or R.seg[lo] != R.seg[hi]:
+            continue
+        a, b = prim.pr[lo], prim.pr[hi]
+        if not only_nops(U, a, b):
+            continue
+        for P in order:
+            if P is prim or a not in P.pu or b not in P.pu:
+                continue
+            if only_nops(P.R.img, P.pu[a], P.pu[b]):
+                out.update(run)
+                break
+    return out
+
+
 def derive_f1(U, refs):
     """The F3DEX 1.x derivation (docs/ucode-derive.md, "F3DEX 1.x records that run"): the record of struct f3dex1_build from the alignment with the registered builds."""
     res = ResultV()
@@ -261,8 +323,10 @@ def derive_f1(U, refs):
         res.notes.append("non: the text has %d near-plane masks 0x703, %d masks 0x707 and %d w-sign shifts: no consistent NoN or non-NoN vertex code; taken from the best reference" % (n703, n707, nsign))
     # the primary reference: the one that leaves the fewest words unexplained, after the composite (its unaligned words that the others explain) and counting its own words the unknown lacks
     # (a reference of the other NoN value has 8 words of NoN code the unknown lacks, or the unknown 8 that the reference lacks, which the composite gives to a NoN reference)
+    cuts = {P.R.name: tail_cut(P) for P in order}
+
     def composite(prim):
-        cur = set(prim.x_set())
+        cur = set(prim.x_set()) - cuts[prim.R.name][0]
         pool = [P for P in order if P is not prim]
         contrib = {}
         while cur and pool:
@@ -277,7 +341,7 @@ def derive_f1(U, refs):
 
     def cost(P):
         cur, _ = composite(P)
-        nxr = sum(1 for i in P.xr if i not in P.hunk_of_r or any(j in cur for j in P.hunk_of_r[i]))
+        nxr = sum(1 for i in P.xr if i not in cuts[P.R.name][1] and (i not in P.hunk_of_r or any(j in cur for j in P.hunk_of_r[i])))
         return len(cur) + nxr
     costs = [cost(P) for P in order]
     prim = order[min(range(len(order)), key=lambda q: (costs[q], q))]
@@ -343,7 +407,9 @@ def derive_f1(U, refs):
             cur.discard(j)
             res.near[j] = "geom-guarded"
     res.x = {j: prim.status[j][1] for j in cur}
-    res.xr = {i: v for i, v in prim.xr.items() if i not in rw}
+    res.xr = {i: v for i, v in prim.xr.items() if i not in rw and i not in cuts[prim.R.name][1]}
+    res.shared = shared_gaps(prim, order, {i for i in res.xr if i not in prim.hunk_of_r})
+    res.xr = {i: v for i, v in res.xr.items() if i not in res.shared}
     xr = {i: "extra" for i in res.xr if i not in prim.hunk_of_r or any(j in res.x for j in prim.hunk_of_r[i])}
     runs = []
     for i in sorted(xr):

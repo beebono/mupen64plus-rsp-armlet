@@ -81,6 +81,7 @@ struct derive_ref {
     int32_t jt;                 /* offset in derive_jt (256 handler pcs by opcode, -1: none), or -1 */
     uint32_t set_off[2];        /* word index lists in derive_sets: the code of G_SPECIAL_1 and G_TRI4 (reference-only code that a build lacking the command does not miss) */
     uint16_t set_n[2];
+    uint16_t ov0_off, ov0_len;  /* overlay 0 (the loop head code) of a Fast3D / F3DEX 1.x text: its text offset and its bytes inside the 4 KiB image; 0, 0: none */
 };
 
 extern const unsigned derive_gen_version;

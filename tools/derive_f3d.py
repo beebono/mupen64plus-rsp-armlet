@@ -273,8 +273,10 @@ def derive_f3d(U, refs):
     expl = {P.R.name: {j for j in range(U.img.n) if P.status[j][0] != "X"} for P in order}
     undecided = []
 
+    cuts = {P.R.name: D1.tail_cut(P) for P in order}
+
     def composite(prim):
-        cur = set(prim.x_set())
+        cur = set(prim.x_set()) - cuts[prim.R.name][0]
         pool = [P for P in order if P is not prim]
         contrib = {}
         while cur and pool:
@@ -289,7 +291,7 @@ def derive_f3d(U, refs):
 
     def cost(P):
         cur, _ = composite(P)
-        nxr = sum(1 for i in P.xr if i not in P.hunk_of_r or any(j in cur for j in P.hunk_of_r[i]))
+        nxr = sum(1 for i in P.xr if i not in cuts[P.R.name][1] and (i not in P.hunk_of_r or any(j in cur for j in P.hunk_of_r[i])))
         return len(cur) + nxr
     costs = [cost(P) for P in order]
     prim = order[min(range(len(order)), key=lambda q: (costs[q], q))]
@@ -368,7 +370,9 @@ def derive_f3d(U, refs):
     res.rec = rec
     res.conflicts = dict(prim.conflict)
     res.x = {j: prim.status[j][1] for j in cur}
-    res.xr = dict(prim.xr)
+    res.xr = {i: v for i, v in prim.xr.items() if i not in cuts[prim.R.name][1]}
+    res.shared = D1.shared_gaps(prim, order, {i for i in res.xr if i not in prim.hunk_of_r})
+    res.xr = {i: v for i, v in res.xr.items() if i not in res.shared}
     res.near = {}
     res.waived = {}
     xr = {i: "extra" for i in res.xr if i not in prim.hunk_of_r or any(j in res.x for j in prim.hunk_of_r[i])}

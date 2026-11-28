@@ -516,6 +516,12 @@ def f3_mutants(reg):
     m.data = bytes(d)
     m.stem = "mutant-data"
     out.append(("F3D SM64: the handler table cell of G_TRI1 0x20c -> 0x210", m, lambda r: r.rec.num["pc.tri1"][0] != 0x20c))
+    # the tail cut and the shared gaps must not hide these: a word of the loop head (overlay 0, inside the part every image holds), and a word that no reference lacks
+    o0 = D1.ov0_span(base)[0] // 4
+    k = next(k for k in range(o0, o0 + 34) if isa.decode(w[k]).get("name") == "addi" and isa.decode(w[k])["imm"] == 8)
+    out.append(("F3D SM64: the loop head's addi .., 8 -> 16 (overlay 0)", mutate_text(base.uc, {k: (w[k] & 0xffff0000) | 16}), lambda r: r.verdict == "NONE" and (len(r.x) >= 1 or r.trouble)))
+    i = idx(0x3e0)          # a word of G_MTX
+    out.append(("F3D SM64: one word of G_MTX gone (nop)", mutate_text(base.uc, {i: 0}), lambda r: r.verdict == "NONE" and "deleted" in r.xr_res.values()))
     return out
 
 

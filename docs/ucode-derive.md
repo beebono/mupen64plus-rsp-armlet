@@ -541,6 +541,23 @@ with the 2.08 generation's lane layout in the triangle setup (20 words with othe
 Eight texts of the retail sweep whose verdict was NONE with a complete record are registered by hand ([ucode-f3d.md](ucode-f3d.md) section 18, [native-f3dex.md](native-f3dex.md)). What kept them from EXACT is not code the
 front-ends lack: the last 32 words of the 4 KiB image (IMEM 0x000 .. 0x07c) are not the loop head (that is overlay 0, at a text offset that differs between builds) but whatever is linked there, and a short run of
 reference words without a counterpart counts like an unexplained word, also where an attribute of the record already says the same (G_POPMTX's stale store, G_PERSPNORMALIZE's handler, the near-plane code of the NoN builds).
-Treating those as explained would let the derivation latch such texts on its own; not done. The Sprite2D builds are no Fast3D references (`load_f3d_records` skips `spr`). With the new references the tables above
+The two rules of the next section treat them as explained. The Sprite2D builds are no Fast3D references (`load_f3d_records` skips `spr`). With the new references the tables above
 change in the primary / second reference columns and in the unexplained counts of `l_b_095`, `l_b_non100`, `l_mm` and `l_pw` (fewer), not in a verdict.
+
+## The image tail and the shared gaps (2026-11-28; Fast3D and F3DEX 1.x)
+
+Two rules, in `derive_f1d.py` (`tail_cut`, `shared_gaps`; used by `derive_f3d.py` too) and `derive.c` (`f1_tail_cut`, `f1_shared_gaps`), decision for decision:
+
+- **The tail cut.** The image of these families is the first 4 KiB of the text. Overlay 0 (the loop head, loaded to IMEM 0; descriptor at DMEM 8) sits at a text offset between 0xef0 and 0xf88 depending on the
+  build, so what follows it in the image is the first 0 .. 0x88 bytes of overlay 1, at pcs that are not its own, and a late overlay 0 is itself cut short. Past the part of overlay 0 that both images
+  hold, nothing is judged: neither the unknown's words nor the reference's. (Overlays 1 .. 3 were never compared in these families; only the stump in the image was.) `derive_refs.c` carries each reference's
+  overlay 0 offset and length (generator version 4).
+- **The shared gaps.** A run of under 16 reference-only words is not counted when the two words around it are next to each other in the unknown (nops aside) and in some other reference too: the unknown's
+  code there is that registered build's, not the primary's with something missing. What an attribute says is still read from the unknown's own text (the signatures); the rule only stops the missing words
+  from making the verdict NONE.
+
+Leave-one-out after both (`derive_check.sh`: every derived record equal to the hand-written one): EXACT instead of NONE for `l_pw`, `l_mm`, `l_tt`, `l_ki`, `l_dr`, `l_af`, `l_b_095`, `l_b_100`, `l_b_non100`,
+`l_b_lxrej121`, `l_b_lprej121`. Still NONE: `l_sm64` (an undecided signature), `l_b_non095` (the sort table's address, 4 words), `l_b_lxn100` (two retargeted calls), Wave Race, GoldenEye, Perfect Dark and
+the others with code of their own. Two mutants were added for the rules (a word of the loop head changed; a word of G_MTX gone, which no reference lacks): both NONE. C = Python on 84 texts, 53
+leave-one-out derivations, 19 mutants and 877 shortcut pairs. `DERIVE_TOOL_VERSION` 7 (the ucode cache re-derives).
 

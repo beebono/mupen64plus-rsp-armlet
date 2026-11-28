@@ -2203,14 +2203,14 @@ static void geom_guarded(const struct pairing *P, const struct dimg *U, unsigned
 }
 
 /* the composite of derive_f1's candidate primary q: cur[j] = 1 for the words left unexplained; returns their number; contrib (optional) gets the order */
-static int f1_composite(struct pairing **order, int nrefs, uint8_t *const *expl, int q, const struct dimg *U, uint8_t *cur, struct f2work *out)
+static int f1_composite(struct pairing **order, int nrefs, uint8_t *const *expl, int q, const struct dimg *U, uint8_t *cur, struct f2work *out, int ucut)
 {
     int pool[DERIVE_MAXREFS], npool = 0, i, j, ncur = 0;
     for (i = 0; i < nrefs; i++)
         if (i != q)
             pool[npool++] = i;
     for (j = 0; j < U->n; j++)
-        ncur += cur[j] = order[q]->st[j] == ST_X;
+        ncur += cur[j] = order[q]->st[j] == ST_X && j < ucut;
     while (ncur && npool) {
         int bestq = -1, bestn = -1, p;
         for (p = 0; p < npool; p++) {
@@ -2252,11 +2252,80 @@ static int f1_xr_kept(const struct pairing *P, const struct dimg *U, const uint8
     return 0;
 }
 
+/* tail_cut: the image is the first 4 KiB of the text and overlay 0 (the loop head) sits at a text offset that differs between builds; past the part of overlay 0 that both images hold
+ * (the start of overlay 1, of which each image has another amount) nothing is judged. -> the first word index not judged, of the unknown and of the reference */
+static void f1_tail_cut(const struct derive_in *in, const struct pairing *P, int *ucut, int *rcut)
+{
+    const struct derive_ref *dr = &derive_refs[P->ref];
+    *ucut = *rcut = 1 << 30;
+    if (in->data_len >= 16 && dr->ov0_len) {
+        uint32_t off = be32(in->data + 8), b = be32(in->data + 12);
+        unsigned ln = ((b >> 16) & 0xfff) + 1, sh;
+        if ((b & 0xfff) || off < 0x800 || off >= 0x1000 || ln > 0x100 || (off & 3))
+            return;
+        if (ln > 0x1000 - off)
+            ln = 0x1000 - off;
+        sh = ln < dr->ov0_len ? ln : dr->ov0_len;
+        *ucut = (int)((off + sh) >> 2);
+        *rcut = (int)((dr->ov0_off + sh) >> 2);
+    }
+}
+
+static int f1_only_nops(const struct dimg *im, int lo, int hi)
+{
+    int k;
+    if (hi <= lo)
+        return 0;
+    for (k = lo + 1; k < hi; k++)
+        if (im->cls[k] != C_NOP)
+            return 0;
+    return 1;
+}
+
+/* shared_gaps: reference-only words of the primary (in_set) that another reference lacks in the same place: a run under 16 words between two words that the unknown has next to each
+ * other and some other reference too (nops aside) */
+static void f1_shared_gaps(struct pairing **order, int nrefs, const struct pairing *prim, const struct dimg *U, const uint8_t *in_set, uint8_t *shared)
+{
+    const struct dimg *R = &prim->R;
+    int s0 = 0;
+    while (s0 < R->n) {
+        int e = s0, lo, hi, q, k;
+        if (!in_set[s0]) {
+            s0++;
+            continue;
+        }
+        while (e < R->n && in_set[e])
+            e++;
+        lo = s0 - 1;
+        hi = e;
+        while (lo >= 0 && prim->pr[lo] < 0 && R->cls[lo] == C_NOP)
+            lo--;
+        while (hi < R->n && prim->pr[hi] < 0 && R->cls[hi] == C_NOP)
+            hi++;
+        if (e - s0 < 16 && lo >= 0 && hi < R->n && prim->pr[lo] >= 0 && prim->pr[hi] >= 0 && R->seg[lo] == R->seg[hi]) {
+            int a = prim->pr[lo], b = prim->pr[hi];
+            if (f1_only_nops(U, a, b))
+                for (q = 0; q < nrefs; q++) {
+                    const struct pairing *P = order[q];
+                    if (P == prim || P->pu[a] < 0 || P->pu[b] < 0)
+                        continue;
+                    if (f1_only_nops(&P->R, P->pu[a], P->pu[b])) {
+                        for (k = s0; k < e; k++)
+                            shared[k] = 1;
+                        break;
+                    }
+                }
+        }
+        s0 = e;
+    }
+}
+
 static int derive_f1(const struct derive_in *in, struct dimg *U, const struct dctx *X, const int *refs, int nrefs, struct f2work *out)
 {
     struct pairing *prs = (struct pairing *)calloc((size_t)nrefs, sizeof(struct pairing));
     struct pairing *order[DERIVE_MAXREFS], *order1[DERIVE_MAXREFS], *prim;
     uint8_t *cur = NULL, *expl[DERIVE_MAXREFS], *uw = NULL, *rw = NULL, *gw = NULL, *cat = NULL;
+    int ucut[DERIVE_MAXREFS], rcut[DERIVE_MAXREFS], prim_rcut = 1 << 30;
     int i, j, ndone = 0, rc = -1, q, undecided = 0, und_dlx = 0, und_non = 0, nu = U->n < 1024 ? U->n : 1024;
     int dlx, non, culldl_off;
     struct derive_rec *rec = &out->rec;
@@ -2329,9 +2398,11 @@ static int derive_f1(const struct derive_in *in, struct dimg *U, const struct dc
     {
         int best = -1, bestc = 0;
         for (q = 0; q < nrefs; q++) {
-            int c = f1_composite(order, nrefs, expl, q, U, cur, NULL), x;
+            int c, x;
+            f1_tail_cut(in, order[q], &ucut[q], &rcut[q]);
+            c = f1_composite(order, nrefs, expl, q, U, cur, NULL, ucut[q]);
             for (x = 0; x < order[q]->R.n; x++)
-                if (order[q]->xr[x] && f1_xr_kept(order[q], U, cur, x))
+                if (order[q]->xr[x] && x < rcut[q] && f1_xr_kept(order[q], U, cur, x))
                     c++;
             if (best < 0 || c < bestc) {
                 best = q;
@@ -2343,7 +2414,8 @@ static int derive_f1(const struct derive_in *in, struct dimg *U, const struct dc
         for (i = 0, j = 1; i < nrefs; i++)
             if (order[i] != prim)
                 order1[j++] = order[i];
-        (void)f1_composite(order, nrefs, expl, best, U, cur, out);
+        (void)f1_composite(order, nrefs, expl, best, U, cur, out, ucut[best]);
+        prim_rcut = rcut[best];
     }
     out->primary = prim->ref;
     out->aligned_num = (unsigned)prim->n_pr;
@@ -2436,9 +2508,16 @@ static int derive_f1(const struct derive_in *in, struct dimg *U, const struct dc
     out->n_x_reg[DERIVE_REG_OTHER] = out->n_x;       /* no code regions in this family */
     {
         int nxr = 0, s0 = 0, i0;
+        uint8_t *gs = (uint8_t *)calloc(2 * ((size_t)prim->R.n + 1), 1), *gsh = gs ? gs + prim->R.n + 1 : NULL;
+        if (!gs)
+            goto done;
         for (i0 = 0; i0 < prim->R.n; i0++)
-            if (prim->xr[i0] && !rw[i0] && f1_xr_kept(prim, U, cur, i0))
+            gs[i0] = prim->xr[i0] && !rw[i0] && i0 < prim_rcut && prim->hunk[i0] < 0;
+        f1_shared_gaps(order, nrefs, prim, U, gs, gsh);
+        for (i0 = 0; i0 < prim->R.n; i0++)
+            if (prim->xr[i0] && !rw[i0] && i0 < prim_rcut && !gsh[i0] && f1_xr_kept(prim, U, cur, i0))
                 cat[i0] = 2;
+        free(gs);
         while (s0 < prim->R.n) {
             if (cat[s0] == 2) {
                 int e = s0;
@@ -2541,6 +2620,7 @@ static int f3_derive(const struct derive_in *in, struct dimg *U, const struct dc
     struct pairing *prs = (struct pairing *)calloc((size_t)nrefs, sizeof(struct pairing));
     struct pairing *order[DERIVE_MAXREFS], *order1[DERIVE_MAXREFS], *prim;
     uint8_t *cur = NULL, *expl[DERIVE_MAXREFS], *cat = NULL;
+    int ucut[DERIVE_MAXREFS], rcut[DERIVE_MAXREFS], prim_rcut = 1 << 30;
     int i, j, ndone = 0, rc = -1, q, undecided = 0;
     struct derive_rec *rec = &out->rec;
     struct merged *mg = NULL;
@@ -2571,9 +2651,11 @@ static int f3_derive(const struct derive_in *in, struct dimg *U, const struct dc
     {
         int best = -1, bestc = 0;
         for (q = 0; q < nrefs; q++) {
-            int c = f1_composite(order, nrefs, expl, q, U, cur, NULL), x;
+            int c, x;
+            f1_tail_cut(in, order[q], &ucut[q], &rcut[q]);
+            c = f1_composite(order, nrefs, expl, q, U, cur, NULL, ucut[q]);
             for (x = 0; x < order[q]->R.n; x++)
-                if (order[q]->xr[x] && f1_xr_kept(order[q], U, cur, x))
+                if (order[q]->xr[x] && x < rcut[q] && f1_xr_kept(order[q], U, cur, x))
                     c++;
             if (best < 0 || c < bestc) {
                 best = q;
@@ -2585,7 +2667,8 @@ static int f3_derive(const struct derive_in *in, struct dimg *U, const struct dc
         for (i = 0, j = 1; i < nrefs; i++)
             if (order[i] != prim)
                 order1[j++] = order[i];
-        (void)f1_composite(order, nrefs, expl, best, U, cur, out);
+        (void)f1_composite(order, nrefs, expl, best, U, cur, out, ucut[best]);
+        prim_rcut = rcut[best];
     }
     out->primary = prim->ref;
     out->aligned_num = (unsigned)prim->n_pr;
@@ -2814,9 +2897,16 @@ static int f3_derive(const struct derive_in *in, struct dimg *U, const struct dc
         goto done;
     {
         int nxr = 0, s0 = 0, i0;
+        uint8_t *gs = (uint8_t *)calloc(2 * ((size_t)prim->R.n + 1), 1), *gsh = gs ? gs + prim->R.n + 1 : NULL;
+        if (!gs)
+            goto done;
         for (i0 = 0; i0 < prim->R.n; i0++)
-            if (prim->xr[i0] && f1_xr_kept(prim, U, cur, i0))
+            gs[i0] = prim->xr[i0] && i0 < prim_rcut && prim->hunk[i0] < 0;
+        f1_shared_gaps(order, nrefs, prim, U, gs, gsh);
+        for (i0 = 0; i0 < prim->R.n; i0++)
+            if (prim->xr[i0] && i0 < prim_rcut && !gsh[i0] && f1_xr_kept(prim, U, cur, i0))
                 cat[i0] = 2;
+        free(gs);
         while (s0 < prim->R.n) {
             if (cat[s0] == 2) {
                 int e = s0;
