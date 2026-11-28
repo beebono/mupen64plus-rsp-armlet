@@ -1220,3 +1220,17 @@ old, old, new; mean of 3 each, ms per frame; RSP is the time in `DoRspCycles`, w
 
 Every game is faster on all three measures, the spreads are 0.002 .. 0.09 ms. Where the RSP gain is small it is probably elsewhere (not measured): Flying Dragon's L3DEX 1.23 and Nushi Zuri's F3DEX fifo 2.05 run on the JIT, Heiwa's lists are
 large sprites (the video plugin's work). rg35xxsp not measured.
+
+## Near misses of the retail sweep: eight records and Wave Race 64 EU (2026-11-28; docs/ucode-f3d.md section 18, docs/native-f3dex.md)
+
+Builds `l_ki`, `l_dr`, `l_af` (F3D front-end; 8 records in all) and `l_b_121b`, `l_b_non121`, `l_b_100`, `l_b_lxn100`, `l_b_non095` (F3DEX 1.x front-end): records only, no new code in a front-end. Desktop x86_64, `GfxMode=hle`.
+
+| check | result |
+|---|---|
+| `ref` against `armlet-hle`, 3700 frames (hash, state, 6 shots, audio), and with `ARMLET_HLE_VERIFY=1` | **identical, no mismatch**, every task but the first native, 0 declined: Killer Instinct Gold 2879 of 2880, Mortal Kombat Trilogy 3135 / 3136, J.League Live 64 2623 / 2624, Yuke Yuke!! Trouble Makers 3135 / 3136, Dark Rift 1343 / 1344, Space Dynamites 1087 / 1088, AeroFighters Assault 1343 / 1344, Sonic Wings Assault 2879 / 2880, Power League 64 1535 / 1536, Chameleon Twist 1727 / 1728, Mace 1919 / 1920, Wayne Gretzky's 3D Hockey 1279 / 1280, Human Grand Prix 2111 / 2112, Star Fox 64 (Japan) 1727 / 1728, F1 Pole Position 64 2495 / 2496, Jikkyou J.League Perfect Striker 2239 / 2240, Jikkyou Powerful Pro Yakyuu 4 2687 / 2688, Extreme-G 1791 / 1792 |
+| `ARMLET_DMEM_POISON=mask` (the dead ranges the records reuse), 8 of those games (one per record) | identical to `ref` |
+| the records against the derivation (`derive_build.py validate`: every registered build derived without its own record) | no field differs; `l_b_121b` and `l_b_non121` EXACT, the others NONE with 0 .. 9 unexplained words, all in the image's last 32 words or the sort table's address |
+| mutations of the records (one field each, `validate` again) | 10 of 10 caught: `l_ki` G_CULLDL mask and `xbus`, `l_dr` reject mask and layout (clip flag word), `l_af` `popmtx_stale` and `pc.popmtx`, `l_b_non095` `non`, `l_b_100` reject mask, `l_b_lxn100` `dlx`, `l_b_non121` load key |
+| `derive_check.sh`, `derive_c_check.sh` (`derive_refs.c` regenerated: 53 references) | pass; C = Python on 877 pairs. `derive_check.sh` had failed since the Sprite2D builds were registered (the Wipeout build was taken as a Fast3D reference: 6 unexplained fields); `load_f3d_records` now skips `spr` builds |
+| Wave Race 64 (Europe): the start-up run past a boot code that crosses the head's address | 0 of 192 tasks native before ("unusual state at the command loop", 191 declined), 191 of 192 after; mutation 583 (the loop removed): 191 declined again |
+| regression, the same three runs: Wave Race 64 EU and USA, Super Mario 64, Pilotwings 64, Mischief Makers, Tetrisphere, GoldenEye 007, Perfect Dark, Mario Kart 64, Banjo-Kazooie, Star Fox 64 USA, Turok, Blast Corps, Glover | identical, no mismatch, 0 declined (Wave Race EU 1087 of 1088 native) |

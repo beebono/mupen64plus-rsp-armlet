@@ -2053,3 +2053,25 @@ What differs from GoldenEye, apart from addresses:
 ## 17. Sprite2D (2026-11-08)
 
 The 2.0H texts that the coverage sweep counted as a custom "F3D 2.0H" engine (Glover's `9d0d` and Wipeout's `968d` among them; section 10.1 had Glover's as Sprite2D) are the 2.0H SDK's sprite microcode on this front-end's skeleton: [ucode-sprite2d.md](ucode-sprite2d.md).
+
+## 18. The near misses of the retail sweep (2026-11-28)
+
+Three Fast3D texts that the derivation left at NONE with no unexplained word are records of the existing kind, registered by hand (`f3d.c`):
+
+| build | id | games | what it is |
+|---|---|---|---|
+| `l_ki` | `bf9b120728efbf0a` (2.0D) | Killer Instinct Gold, Mortal Kombat Trilogy, J.League Live 64, Yuke Yuke!! Trouble Makers | SM64's layout and commands (`f3d_layout_a`, G_PERSPNORMALIZE) with the XBUS transport of Mischief Makers, G_CULLDL mask 0x7070, G_POPMTX without the stale flag |
+| `l_dr` | `143b023a1d1ac0c0` (2.0D) | Dark Rift, Space Dynamites | Pilotwings' layout, clip flag word and masks with the XBUS transport |
+| `l_af` | `3fdfc55db23defcf` (2.0G) | AeroFighters Assault, Sonic Wings Assault | Tetrisphere's commands (no G_PERSPNORMALIZE, the 2.0H RDPHALF ops and depth byte, G_POPMTX sets the stale flag) with Pilotwings' clip flag word and masks (`f3d_layout_hpw`); no G_TRI4 |
+
+Why they were NONE: the references differ from them in a few "deleted" words, and a short run of missing reference words counts like an unexplained one. Those words are (a) G_POPMTX's stale-flag store or
+G_PERSPNORMALIZE's two words, which the record's `popmtx_stale` attribute and `pc.persp` already express, and (b) the last 32 words of the 4 KiB image (IMEM 0x000 .. 0x07c as the boot code leaves it), which are
+whatever the linker put at text + 0xf80: the loop head is overlay 0, loaded from 0xf58 .. 0xf80 depending on the build, so the same code sits at another offset of the image. Overlay 0 itself is word for word
+the same in the four texts compared (`bf9b`, `143b`, `4212`, `538f`). The derivation still says NONE for them without their own record; with it they are references like the others.
+
+**Saikyou Habu Shougi** (`d3e0267a057e3db0`, no banner) is SM64's text with an older G_MOVEWORD: the index is byte 2 of w0 and the offset byte 3 (`lbu at, -6(k1) ; lbu v0, -5(k1)` for `lbu at, -5(k1) ; lhu v0, -7(k1)`), the
+table at 0x308 without G_MW_POINTS and with the indices 2 lower, and G_MOVEMEM's table without the four matrix entries. Not registered: it needs an attribute of the record.
+
+**Wave Race 64 (Europe)** has the USA text and data and declined every task with "unusual state at the command loop": its boot code starts with `j 0x064`, Wave Race's loop head, so the interpreter that runs the
+boot and start-up code stopped after two instructions with the last task's registers. The start-up run now goes on while the word at the head's address is still the one the boot code had there (mutation 583).
+

@@ -38,6 +38,8 @@ def load_f3d_records(T, C):
         if bn not in T.vars or T.vars[bn][0] != "f3d_build":
             continue
         b = T.vars[bn][1]
+        if int(b.get("spr", 0)):
+            continue                            # Sprite2D: the F3D loop without the geometry, no reference for a Fast3D text
         r = recs.get(bn)
         if r is None:
             r = recs[bn] = new_f3d_record(bn)

@@ -1388,6 +1388,10 @@ static const struct f3dex1_build l_b_lx123 = { .fx = { 0x7070, 0, 1, &f3dex_lay_
 static const struct f3dex1_build l_b_095 = { .fx = { 0x7070, 0, 0, &l_lay_095 },                 /* F3DEX 0.95 */
     .pc = { 0x058, 0x09c, 0x5dc, 0x758, 0x430, 0x768, 0, 0, 0x224, 0, 0x3d8, 0x3d0, 0x3c8, 0x244, 0x3b4, 0x3a4, 0x384, 0x32c, 0x324, 0x300, 0x2e8, 0x2b4, 0x368, 0x1fc },
     .culldl_off = 1, .load_key = 0xbd2eddb3d4739b35ull };
+/* Power League 64 (under a "2.0D, 04-01-96" banner): 0.95 with the near-plane code of the NoN builds; its triangle sort table is 4 lower (0x35c), which the front-end has as logic */
+static const struct f3dex1_build l_b_non095 = { .fx = { 0x7030, 1, 0, &l_lay_095 },                 /* F3DEX.NoN 0.95 */
+    .pc = { 0x058, 0x09c, 0x5fc, 0x778, 0x430, 0x788, 0, 0, 0x224, 0, 0x3d8, 0x3d0, 0x3c8, 0x244, 0x3b4, 0x3a4, 0x384, 0x32c, 0x324, 0x300, 0x2e8, 0x2b4, 0x368, 0x1fc },
+    .culldl_off = 1, .load_key = 0x912e7ae392c9f7b5ull };
 static const struct f3dex1_build l_b_lx095 = { .fx = { 0x7070, 0, 1, &l_lay_095 },                 /* F3DLX 0.95 (no dump: the pcs from dl.md section 3.6) */
     .pc = { 0x058, 0x09c, 0x608, 0x784, 0x440, 0x794, 0, 0, 0x21c, 0, 0x3d0, 0x3c8, 0x3c0, 0x23c, 0x3ac, 0x39c, 0x37c, 0x324, 0x31c, 0x2f8, 0x2e0, 0x2ac, 0x360, 0x1f4 },
     .culldl_off = 1, .load_key = 0 };
@@ -1403,6 +1407,21 @@ static const struct f3dex1_build l_b_lxn123 = { .fx = { 0x7030, 1, 1, &f3dex_lay
 static const struct f3dex1_build l_b_non100 = { .fx = { 0x7030, 1, 0, &l_lay_c4 },                 /* F3DEX.NoN 1.00 (Turok): 1.2x opcodes, no G_BRANCH_Z / G_LOAD_UCODE */
     .pc = { 0x058, 0x09c, 0x5bc, 0x738, 0x3f0, 0x748, 0, 0, 0x224, 0x37c, 0x398, 0x390, 0, 0, 0x368, 0x358, 0x338, 0x2dc, 0x2d4, 0x2b0, 0x298, 0x264, 0x318, 0x1fc },
     .culldl_off = 0, .load_key = 0x5db9ec31c25de879ull };
+/* Builds that differ from a registered one in nothing the record names; each has its own load key.
+ * 1.21 (Chameleon Twist, Mace, Wayne Gretzky's 3D Hockey, Human Grand Prix) and .NoN 1.21 (Star Fox 64 JP): one word of G_LOAD_UCODE (`lw s3, -4(sp)` for `lw s3, 0x10c(zero)`: the same address) */
+static const struct f3dex1_build l_b_121b = { .fx = { 0x7070, 0, 0, &f3dex_lay_std },                 /* F3DEX 1.21, second text */
+    .pc = { 0x058, 0x09c, 0x554, 0x6d0, 0x3a8, 0x6e0, 0xf8c, 0x2f8, 0x1e4, 0x334, 0x350, 0x348, 0, 0, 0x320, 0x310, 0x2d8, 0x27c, 0x274, 0x250, 0x238, 0x204, 0x2b8, 0x1bc },
+    .culldl_off = 0, .load_key = 0xb906463d6cf61d70ull };
+static const struct f3dex1_build l_b_non121 = { .fx = { 0x7030, 1, 0, &f3dex_lay_std },                 /* F3DEX.NoN 1.21 */
+    .pc = { 0x058, 0x09c, 0x574, 0x6f0, 0x3a8, 0x700, 0xf8c, 0x2f8, 0x1e4, 0x334, 0x350, 0x348, 0, 0, 0x320, 0x310, 0x2d8, 0x27c, 0x274, 0x250, 0x238, 0x204, 0x2b8, 0x1bc },
+    .culldl_off = 0, .load_key = 0xda562cfda2ec2718ull };
+/* 1.00 without the near-plane code (F1 Pole Position 64, Jikkyou J.League Perfect Striker, Jikkyou Powerful Pro Yakyuu 4) and F3DLX.NoN 1.00 (Extreme-G): Turok's commands and layout */
+static const struct f3dex1_build l_b_100 = { .fx = { 0x7070, 0, 0, &l_lay_c4 },                 /* F3DEX 1.00 (0.96 by the banner of one of them) */
+    .pc = { 0x058, 0x09c, 0x59c, 0x718, 0x3f0, 0x728, 0, 0, 0x224, 0x37c, 0x398, 0x390, 0, 0, 0x368, 0x358, 0x338, 0x2dc, 0x2d4, 0x2b0, 0x298, 0x264, 0x318, 0x1fc },
+    .culldl_off = 0, .load_key = 0x0fd5373871bcb74bull };
+static const struct f3dex1_build l_b_lxn100 = { .fx = { 0x7030, 1, 1, &l_lay_c4 },                 /* F3DLX.NoN 1.00 */
+    .pc = { 0x058, 0x09c, 0x5e8, 0x764, 0x400, 0x774, 0, 0, 0x21c, 0x374, 0x390, 0x388, 0, 0, 0x360, 0x350, 0x330, 0x2d4, 0x2cc, 0x2a8, 0x290, 0x25c, 0x310, 0x1f4 },
+    .culldl_off = 0, .load_key = 0xcd51ac06c8a1d916ull };
 
 /* DMEM dead at the end of a task: scratch and leftovers (docs/ucode-f3dex.md section 8). CANDIDATES until the poison probe has established them for this family (ARMLET_DMEM_POISON); each
  * entry says what writes it. The window / operand / output buffer are only dead because the native code does not issue the microcode's DMA reads (F3DEX_EXACT=1 does). */
@@ -1464,11 +1483,16 @@ U(l_sf, 0xfd5a31ccf6d40b62ull, "F3DEX.NoN 1.22 (Star Fox 64, Quake, Wetrix)", l_
 U(l_ts_ex, 0x047252e810e35d56ull, "F3DEX 1.23 (Toy Story 2, Earthworm Jim 3D, Mystical Ninja, SpaceStation, Pokemon Puzzle League)", l_b_123);
 U(l_ts_lx, 0x7502cfb7098eeffbull, "F3DLX 1.23 (Toy Story 2, A Bug's Life)", l_b_lx123);
 U(l_mk_ex, 0x34dad67335a54cdaull, "F3DEX 0.95 (Mario Kart 64)", l_b_095);
+U(l_pl, 0xa1fed06a3287e561ull, "F3DEX.NoN 0.95 (Power League 64)", l_b_non095);
 U(l_mk_lx, 0x5f33f7c2be924de0ull, "F3DLX 0.95", l_b_lx095);
 U(l_wo, 0x76c763bc18ad3ab3ull, "F3DLX 1.21 (Wipeout 64)", l_b_lx121);
 U(l_cf, 0x0a7cc6c93363c663ull, "F3DLX.NoN 1.21 (Clay Fighter SC)", l_b_lxn121);
 U(l_ig, 0xcc09096cb6a48e7bull, "F3DLX.NoN 1.23 (Iggy's Reckin' Balls, Penny Racers)", l_b_lxn123);
 U(l_tu, 0x5063f108118bf62aull, "F3DEX.NoN 1.00 (Turok)", l_b_non100);
+U(l_ct, 0x9522566291c1c3faull, "F3DEX 1.21 (Chameleon Twist, Mace, Wayne Gretzky's 3D Hockey)", l_b_121b);
+U(l_sfj, 0x39e7208397cc0fb2ull, "F3DEX.NoN 1.21 (Star Fox 64 JP)", l_b_non121);
+U(l_f1, 0x8c95098fc481b9bfull, "F3DEX 1.00 (F1 Pole Position 64, Jikkyou J.League Perfect Striker)", l_b_100);
+U(l_xg, 0x38cda710d978bfb7ull, "F3DLX.NoN 1.00 (Extreme-G)", l_b_lxn100);
 
 /* ---- L3DEX 1.21 / 1.23 (the line microcode; docs/native-f3dex.md section 10) --------------------------------------------------------------------------------------------------------------------------------- */
 /* F3DEX 1.2x's commands and vertex code on a layout 0x20 lower from 0x340 up (the line code's state below), the display-list depth at 0x15a, no overlays (no lighting); the line commands (G_LINE3D at the

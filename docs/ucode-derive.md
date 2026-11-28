@@ -535,3 +535,12 @@ of 2.06, `light_scale` of 2.06 (lane 7; the hand record's 0x1c6 is a copy, the b
 
 Mario Party 3's and NBA Jam's two texts differ from F3DLX.Rej 2.03 in the lighting only (the F3DEX2 loop of the 2.08 xbus text, scale in lane 3 or 7 of the constant vector: `rej_flags` loses `REJ_LIT_LX`, the 10 words of 2.03's unsigned-multiply loop are the `extra`), and ECW's text is F3DEX.Rej 2.06
 with the 2.08 generation's lane layout in the triangle setup (20 words with other element selectors that no reference has: `v30[15]` where 2.06 has another lane); Air Boarder's is Rej in the F3DEX 1.x generation (no F3DEX2 skeleton: the command loop, the state commands and the matrix code align with F3DEX 1.21): the Rej extension exists in the F3DEX2 front-end only, so it stays on the JIT.
+
+## Records registered from NONE verdicts (2026-11-28)
+
+Eight texts of the retail sweep whose verdict was NONE with a complete record are registered by hand ([ucode-f3d.md](ucode-f3d.md) section 18, [native-f3dex.md](native-f3dex.md)). What kept them from EXACT is not code the
+front-ends lack: the last 32 words of the 4 KiB image (IMEM 0x000 .. 0x07c) are not the loop head (that is overlay 0, at a text offset that differs between builds) but whatever is linked there, and a short run of
+reference words without a counterpart counts like an unexplained word, also where an attribute of the record already says the same (G_POPMTX's stale store, G_PERSPNORMALIZE's handler, the near-plane code of the NoN builds).
+Treating those as explained would let the derivation latch such texts on its own; not done. The Sprite2D builds are no Fast3D references (`load_f3d_records` skips `spr`). With the new references the tables above
+change in the primary / second reference columns and in the unexplained counts of `l_b_095`, `l_b_non100`, `l_mm` and `l_pw` (fewer), not in a verdict.
+

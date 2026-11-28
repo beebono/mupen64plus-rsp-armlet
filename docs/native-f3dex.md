@@ -1,7 +1,7 @@
 # The F3DEX 1.x / F3DLX native path
 
-The task-level native path (docs/design.md, "Task-level native path") for the F3DEX 1.x family: F3DEX 1.21 / 1.23 / 0.95, F3DEX.NoN 1.00 / 1.22, F3DLX 1.21 / 1.23 / 0.95 and F3DLX.NoN 1.21 / 1.23
-(twelve ucode ids, about twenty games). The microcode's semantics are in [ucode-f3dex.md](ucode-f3dex.md) and [ucode-f3dex/](ucode-f3dex/); this document is about the code that implements them and the evidence
+The task-level native path (docs/design.md, "Task-level native path") for the F3DEX 1.x family: F3DEX 1.00 / 1.21 / 1.23 / 0.95, F3DEX.NoN 0.95 / 1.00 / 1.21 / 1.22, F3DLX 1.21 / 1.23 / 0.95 and F3DLX.NoN 1.00 / 1.21 / 1.23
+(seventeen ucode ids, about thirty games). The microcode's semantics are in [ucode-f3dex.md](ucode-f3dex.md) and [ucode-f3dex/](ucode-f3dex/); this document is about the code that implements them and the evidence
 for it.
 
 | file | what |
@@ -64,6 +64,16 @@ Builds (ids as gfx_ucode.c logs them) and the games they were run with:
 | F3DLX 1.21 `76c763bc18ad3ab3` | Wipeout 64 |
 | F3DLX.NoN 1.21 `0a7cc6c93363c663`, 1.23 `cc09096cb6a48e7b` | Clay Fighter Sculptor's Cut; Iggy's Reckin' Balls, Penny Racers |
 | F3DEX.NoN 1.00 `5063f108118bf62a` | Turok |
+| F3DEX 1.21 `9522566291c1c3fa` (`l_b_121b`) | Chameleon Twist, Mace: The Dark Age, Wayne Gretzky's 3D Hockey, Human Grand Prix: The New Generation |
+| F3DEX.NoN 1.21 `39e7208397cc0fb2` (`l_b_non121`) | Star Fox 64 (Japan) |
+| F3DEX 1.00 `8c95098fc481b9bf` (`l_b_100`) | F1 Pole Position 64, Jikkyou J.League Perfect Striker, Jikkyou Powerful Pro Yakyuu 4 |
+| F3DLX.NoN 1.00 `38cda710d978bfb7` (`l_b_lxn100`) | Extreme-G |
+| F3DEX.NoN 0.95 `a1fed06a3287e561` (`l_b_non095`; the banner says "2.0D, 04-01-96") | Power League 64 |
+
+The last five (2026-11-28) are records the derivation fills completely but calls NONE. The two 1.21 texts differ from the registered 1.21 / .NoN 1.22 in one word of G_LOAD_UCODE (`lw s3, -4(sp)` for
+`lw s3, 0x10c(zero)`: the same address, `sp` is 0x110) and have every field of those records. 1.00 without the near-plane code and F3DLX.NoN 1.00 are Turok's layout and commands with the other `non` / `dlx`
+values. Power League's is 0.95 with the near-plane code; its triangle sort table sits 4 lower (0x35c), which only the microcode reads (the front-end has the table as logic). Their other differences are
+the image's last 32 words (IMEM 0x000 .. 0x07c: whatever the linker put behind the loop head overlay, see [ucode-f3d.md](ucode-f3d.md) section 18).
 
 **A build is data** (since 2026-10-17; `struct f3dex1_build`, `src/hle/f3dex_bld.h`), one record per registered text, and no code of the front-end tests which build it runs:
 

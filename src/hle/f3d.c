@@ -921,10 +921,15 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
     if (!g_pr.on && getenv("F3D_PROF")) g_pr.on = 1;
     if (!g_pr.ops && getenv("F3D_OPS")) g_pr.ops = 1;
     {
+        uint32_t boot_w;
         PR_BEGIN();
         hle_cpu_init(t, &c, t->start_pc, 1u << 16);
         c.stop_pc = b->pc[F3PC_head];
+        boot_w = t->imem[c.stop_pc >> 2];
         rc = hle_rsp_run(t, &c);
+        /* a boot code that passes the head's address itself (Wave Race 64 EU's starts with j 0x064, Wave Race's head): go on until the microcode has loaded its own code there */
+        while (MUT(583, rc == HLE_STOP && t->imem[c.stop_pc >> 2] == boot_w, 0))
+            rc = hle_rsp_run(t, &c);
         PR_END(PR_BOOT);
         g_pr.steps += c.steps;
     }
@@ -1179,6 +1184,15 @@ static const struct f3d_build l_wr = { .lay = &f3d_layout_wr,
 static const struct f3d_build l_mm = { .lay = &f3d_layout_h,
     .pc = { 0x060, 0x0a8, 0x780, 0x3dc, 0x558, 0x568, 0x734, 0x208, 0, 0x378, 0x37c, 0x370, 0, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x24c, 0x30c, 0 },
     .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 4, .popmtx_stale = 1, .xbus = 1, .load_key = 0x5740f13da0cf9c89ull };
+/* Killer Instinct Gold (2.0D; Mortal Kombat Trilogy, J.League Live 64, Yuke Yuke!! Trouble Makers): SM64's layout and commands with the XBUS transport of Mischief Makers, G_CULLDL mask
+ * 0x7070, the overlays at 0x770 */
+static const struct f3d_build l_ki = { .lay = &f3d_layout_a,
+    .pc = { 0x060, 0x0a8, 0x788, 0x3e0, 0x55c, 0x56c, 0x738, 0x208, 0, 0x37c, 0x380, 0x374, 0x36c, 0x354, 0x344, 0x324, 0x2c8, 0x2c0, 0x29c, 0x284, 0x24c, 0x308, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 4, .xbus = 1, .load_key = 0x0d67ff3816d590a8ull };
+/* Dark Rift (2.0D; Space Dynamites): Pilotwings' clip flag word and masks with the XBUS transport, the overlays at 0x790 */
+static const struct f3d_build l_dr = { .lay = &f3d_layout_pw,
+    .pc = { 0x060, 0x0a8, 0x7a8, 0x3e0, 0x55c, 0x56c, 0x758, 0x208, 0, 0x37c, 0x380, 0x374, 0x36c, 0x354, 0x344, 0x324, 0x2c8, 0x2c0, 0x29c, 0x284, 0x24c, 0x308, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 4, .xbus = 1, .load_key = 0x750208e5f67d6f32ull };
 /* Tetrisphere (2.0H 02-12-97): the SM64 code with the G_DL depth at 0x15a, G_POPMTX setting the stale flag, the 2.0H RDPHALF ops, G_CULLDL mask 0x7070 (10.1, 10.3) */
 static const struct f3d_build l_tt = { .lay = &f3d_layout_h,
     .pc = { 0x060, 0x0a8, 0x780, 0x3d8, 0x554, 0x564, 0x730, 0x20c, 0, 0x37c, 0x380, 0x374, 0, 0x35c, 0x34c, 0x32c, 0x2d0, 0x2c8, 0x2a4, 0x28c, 0x250, 0x310, 0 },
@@ -1189,6 +1203,12 @@ static const struct f3d_build l_tt = { .lay = &f3d_layout_h,
 static const struct f3d_build l_ge = { .lay = &f3d_layout_ge,
     .pc = { 0x060, 0x0a8, 0x7a8, 0x3e0, 0x55c, 0x56c, 0x758, 0x250, 0, 0x384, 0x388, 0x37c, 0, 0x364, 0x354, 0x334, 0x2d8, 0x2d0, 0x2ac, 0x294, 0, 0x318, 0x20c },
     .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 4, .load_key = 0x1e3311bf53a4ae12ull };
+
+/* AeroFighters Assault (2.0G 09-30-96; Sonic Wings Assault): Tetrisphere's commands (no G_PERSPNORMALIZE, the 2.0H RDPHALF ops and G_DL depth byte, G_POPMTX sets the stale flag) with
+ * Pilotwings' clip flag word and masks; no G_TRI4 */
+static const struct f3d_build l_af = { .lay = &f3d_layout_hpw,
+    .pc = { 0x060, 0x0a8, 0x7a0, 0x3d8, 0x554, 0x564, 0x750, 0x20c, 0, 0x37c, 0x380, 0x374, 0, 0x35c, 0x34c, 0x32c, 0x2d0, 0x2c8, 0x2a4, 0x28c, 0x250, 0x310, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 4, .popmtx_stale = 1, .load_key = 0x2c267526269b8e62ull };
 
 /* Perfect Dark: GoldenEye's text with 12-byte vertices whose colour is a word of a palette at 0x5e0 (op 7 loads it), no flat shading, no G_CULLDL (its cell leads to the no-op), and the layout
  * packed (f3d_layout_pd; docs/ucode-f3d.md 16) */
@@ -1257,7 +1277,10 @@ F3D_UCODE(l_f3d_pw, 0x3e9b9c3a6ebde1e0ull, "Fast3D 2.0D (Pilotwings 64)", l_pw, 
 F3D_UCODE_R(l_f3d_wr, 0xfb483893c5b0ad3dull, "Fast3D 2.0D (Wave Race 64)", l_wr, l_dead_wr, 0xfe8, .rdp_cmd_size = f3d_wr_cmd_size);
 /* the lists go through a ring in DMEM (no ring in RDRAM) */
 F3D_UCODE_R(l_f3d_mm, 0x4212d63f6e483348ull, "Fast3D 2.0H (Mischief Makers, War Gods; XBUS)", l_mm, l_dead_tt, 0, .flags = HLE_F_XBUS_OK);
+F3D_UCODE_R(l_f3d_ki, 0xbf9b120728efbf0aull, "Fast3D 2.0D (Killer Instinct Gold, Mortal Kombat Trilogy; XBUS)", l_ki, l_dead_sm64, 0, .flags = HLE_F_XBUS_OK);
+F3D_UCODE_R(l_f3d_dr, 0x143b023a1d1ac0c0ull, "Fast3D 2.0D (Dark Rift, Space Dynamites; XBUS)", l_dr, l_dead_sm64, 0, .flags = HLE_F_XBUS_OK);
 F3D_UCODE(l_f3d_tt, 0x0b574ecb06d75978ull, "Fast3D 2.0H (Tetrisphere)", l_tt, l_dead_tt);
+F3D_UCODE(l_f3d_af, 0x3fdfc55db23defcfull, "Fast3D 2.0G (AeroFighters Assault)", l_af, l_dead_tt);
 F3D_UCODE(l_f3d_pd, 0xeb2cc8ed91b299e1ull, "Fast3D 2.0G-based (Perfect Dark)", l_pd, l_dead_pd);
 
 /* Sprite2D: the class-0 operands, the command buffer and the uSprite are DMAed as the microcode does; dead are the output buffer / ring behind the last command and the draw's scratch (0xde0 ..).
