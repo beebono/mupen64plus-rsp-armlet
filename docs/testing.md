@@ -1282,3 +1282,37 @@ Pikachuu Genki de Chuu issues no line command in the window (mutation 594 change
 Coverage after (two launches, the second counted): all eleven titles and the two other WinBack versions run every graphics task of the registered builds natively; the two Pikachu titles stay at 50 %
 (their other text, F3DAM fifo 2.05 `3f727d8637366f14`, has no handler: 56 words the F3DEX.NoN 2.05 record does not explain, in G_VTX and the clipper). `derive_check.sh` and `derive_c_check.sh` pass
 unchanged (the L3DEX records are not derivation references).
+
+## ZSortp 0.33 (2026-11-28; docs/ucode-zsortp.md)
+
+Text `6e2e75ce39e0e1da`, front-end `hle_zsortp.c`: the object command native, every other command on the interpreter. No dead ranges: DMEM is compared whole.
+
+| check | result |
+|---|---|
+| captured task starts (`ARMLET_GFX=jit` + `ARMLET_HLE_CAPTURE`, every 4th task of Mia Hamm's first 3600 frames; `test-output/zsortp/cap`), `armlet-native-replay` | 472 of 472 equal to the recorded JIT result, 0 declined; aarch64 under qemu: 118 of 118 (every 4th) |
+| perturbed tasks (`tools/hle/fuzz_zsortp.py`: only the objects' vertices change, to extreme and equal coordinates, any colour and s / t, zero, negative and largest 1/w; 8 copies of 10 heavy tasks, about 1300 objects each), `--oracle` | 80 of 80 equal to the JIT run from the same state; aarch64 under qemu 20 of 20. `tools/rsp2c/fuzz_snaps.py` (any byte of any row): 4 equal, 55 declined (43 a sub-list command without native code, the rest the interpreter's step limit or the object limit: broken links), 1 where the JIT does not end, 0 mismatches |
+| equivalence gates, desktop, `ref` against `armlet-hle` (and `armlet`, the default) | Mia Hamm Soccer 64 3600 f and 12000 f, Michael Owen's WLS 2000, RTL World League Soccer 2000, Telefoot Soccer 2000 1800 f: hash stream, state, 6 screenshots, audio identical |
+| `ARMLET_HLE_VERIFY=1` | Mia Hamm 12000 f: 5951 tasks, 0 differences, 0 declined; the three WLS titles 1535 tasks each, 0 differences, 0 declined (every graphics task but the first of a run is native) |
+| `ARMLET_HLE_POISON=1`, Mia Hamm 3600 f | identical to ref (the commands that follow the walk on the interpreter read none of the registers it leaves stale) |
+| regression | Paper Mario 1800 f identical (the change outside the new file is the capture's filter) |
+| rgdsplus, the rg35xxsp-toolchain bundle, 2700 f from boot | `ARMLET_HLE_VERIFY=1`: 2495 tasks compared, 0 differences, 0 declined |
+
+Time. Desktop (`rsp-shim`, 3600 f, 5439 RSP calls, audio tasks included): 0.325 / 0.324 / 0.322 ms per frame on the JIT (ref and `ARMLET_GFX=jit`), 0.208 / 0.207 native. `--bench` of four match
+tasks: front-end 103 to 223 us against 304 to 757 us on the JIT (2.5 to 3.4 times). rgdsplus (performance governor, JIT and native alternating, two runs each, the 15 windows of foir's log after frame 960):
+full speed both ways, process CPU 8.03 / 8.06 ms per frame on the JIT, 7.89 / 7.86 native. Bundle runs are not deterministic (one native run issued 64 tasks fewer and ends on another frame; the
+other ends on the JIT runs' frame), so the device comparison of pictures is the verifier's.
+
+Mutations (`tools/hle/mutcheck_zsortp.sh` with the captured tasks; `FUZZ=` the perturbed ones):
+
+| N | error | caught in (of 472) |
+|---|---|---|
+| 700 | the ring wraps one flush early | 22 |
+| 701 | `G_SETOTHERMODE` mask one bit short | 380 |
+| 702 | the image address keeps its top byte | 380 |
+| 703 | flag of a zero cross product | 371 |
+| 704 | the sort's last compare without the tie | 396 |
+| 705 | shaded `DcDx`: 4 for 8 | 341 |
+| 706 | the w lane 0x7ffe | 396 |
+| 707 | the middle vertex stored rotated by 8 | 396 |
+| 708 | a textured object's zero third slot compared with the cache | 371 declined |
+| 709 | flush mark 8 bytes higher | 238 |

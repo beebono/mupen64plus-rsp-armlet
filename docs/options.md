@@ -46,7 +46,7 @@ There is nothing to set for the rest of the pairing: `hle_gfx` and `hle_aud` are
 | `ARMLET_UCODE_STATS=<file>` | `GfxMode=hle`: per-ucode counters of the graphics tasks (tasks, native runs, declines with their reasons, JIT time, tasks of ucodes without a handler; the video plugin's callback time left out), rewritten every 128 graphics tasks and at `RomClosed`: the input of `tools/ucode_coverage.py` ([ucode-coverage.md](ucode-coverage.md)) |
 | `ARMLET_HLE_POISON=1` | after a task-level run, fill the scalar and vector registers, accumulator and flags with a pattern |
 | `ARMLET_HLE_ABORT=1`, `ARMLET_HLE_QUIET=1` | verify: `abort()` at the first mismatch; or do not log the mismatches |
-| `ARMLET_HLE_CAPTURE=<dir>` | write snapshot files of the graphics task starts the JIT runs (`hle.task-<ucode>-<n>.snap`) for `armlet-native-replay`; `ARMLET_HLE_CAPTURE_EVERY=n` (16), `_MAX=n` (16). ROM-derived: keep in `test-output/` |
+| `ARMLET_HLE_CAPTURE=<dir>` | write snapshot files of the graphics task starts the JIT runs, of any text, with a handler or not (`hle.task-<ucode>-<n>.snap`) for `armlet-native-replay`; `ARMLET_HLE_CAPTURE_EVERY=n` (16), `_MAX=n` (16). ROM-derived: keep in `test-output/` |
 | `ARMLET_DMEM_POISON=<lo>-<hi>\|mask\|all\|ring[,...]` | at the end of every graphics task (whoever ran it) overwrite those DMEM bytes with a pseudo-random pattern: a probe for dead-DMEM ranges; `mask` = the dead ranges of the ucode's table, `all` = `[0, 0xfc0)`, `ring` = the RDP output ring in RDRAM (the bounds from the OSTask, `hle_ucode.ring_off`) |
 | `ARMLET_PROBE=off\|on\|loose` | overrides `GfxProbe` |
 | `ARMLET_PROBE_NEAR=strict\|tolerant`, `ARMLET_UCODE_CACHE=<path>\|off` | override `GfxProbeNear`, `GfxUcodeCache` |
