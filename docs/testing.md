@@ -1251,3 +1251,34 @@ commands, and the ring check per command. Desktop x86_64, `GfxMode=hle`.
 | `derive_check.sh`, `derive_c_check.sh` (`derive_refs.c` regenerated for the six records, after the 24-game gate) | pass; C = Python on 302 texts, 59 leave-one-out derivations, 19 mutants, 1481 shortcut pairs |
 | rg35xxsp build | clean; not run on a device |
 
+
+## L3DEX 2.x and G_MTX as a move (2026-11-28; docs/ucode-f3dex2-dialects.md section 11)
+
+Desktop, 3700 frames from boot, four runs per title (ref, native, verifier, `ARMLET_DMEM_POISON=mask`), compared on the RSP hash stream, state, screenshots and audio.
+
+| set | titles | result |
+|---|---|---|
+| L3DEX as the task's text | Hey You, Pikachu!, Pikachuu Genki de Chuu, WinBack | identical, 0 declines |
+| L3DEX loaded by an F3DEX task | Battlezone, Bass Rush, Bomberman 64: The Second Attack, Baku Bomberman 2, NASCAR 99, NASCAR 2000, Polaris SnoCross | identical, 0 declines |
+| regression (shared code and the two hosts' dead ranges) | Ocarina of Time, Paper Mario, Donkey Kong 64, Kirby 64, Mario Party, Excitebike 64, Pokemon Snap, Doubutsu no Mori, V-Rally Edition 99, Hydro Thunder, Mario Golf, Banjo-Tooie, LEGO Racers, Tonic Trouble | identical, 0 declines |
+
+Two first runs differed in the hash stream only (state, screenshots, audio and the verifier identical): Battlezone at DMEM 0x418 .. 0x4bb (S2DEX's display list buffer: the task ends in the S2DEX text it
+loaded) and Bass Rush at 0x8ea .. 0x926 (L3DEX's). Both ranges are the loaded build's scratch and are now dead for the host (`l_dead_ex2_ld2` for `9875`, `l_dead_ex2_208` for `d2d1`); the poison
+runs of Banjo-Tooie, LEGO Racers, Mario Golf, Hydro Thunder and WinBack on those two hosts are identical to ref.
+
+Mutations (`--hmut=N`, against the ref runs above):
+
+| N | error | caught by |
+|---|---|---|
+| 591 | L3DEX's G_VTX takes the lighting branch | not exercised: no title sets G_LIGHTING while L3DEX runs |
+| 592 | G_RDPHALF_2 without the scissor command | not exercised: no rectangle in an L3DEX phase |
+| 593 | G_SETSCISSOR without the store at 0x3e0 | Pikachuu Genki de Chuu: hash stream differs |
+| 594 | the line commands are not handed to their handler | WinBack 727 declines, NASCAR 99 94 |
+| 595 | no G_MTX as a move | Polaris SnoCross: 722 declines |
+| 596 | the move without its offset | Polaris SnoCross: hash stream, state and 5 of 6 screenshots differ |
+
+Pikachuu Genki de Chuu issues no line command in the window (mutation 594 changes nothing there): its L3DEX tasks are state and vertex commands only.
+
+Coverage after (two launches, the second counted): all eleven titles and the two other WinBack versions run every graphics task of the registered builds natively; the two Pikachu titles stay at 50 %
+(their other text, F3DAM fifo 2.05 `3f727d8637366f14`, has no handler: 56 words the F3DEX.NoN 2.05 record does not explain, in G_VTX and the clipper). `derive_check.sh` and `derive_c_check.sh` pass
+unchanged (the L3DEX records are not derivation references).

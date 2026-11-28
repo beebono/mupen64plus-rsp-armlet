@@ -242,7 +242,7 @@ static int cmd_vtx(struct f3 *f)
 {
     struct hle_task *t = f->t;
     uint32_t w0 = f->w0, w1 = f->w1, a1 = hle_dm16(t, F2_GEOM);
-    unsigned n = (w0 >> 12) & 0xff, endslot, first, s4, i, lit = a1 & 2;
+    unsigned n = (w0 >> 12) & 0xff, endslot, first, s4, i, lit = MUT(591, f->b->l3, 0) ? 0 : a1 & 2;
     struct fx2_vctx c;
     struct fx2_vin in[34];
     struct fx2_vtx out[34];
@@ -353,10 +353,19 @@ static int cmd_mtx(struct f3 *f)
     struct hle_task *t = f->t;
     uint32_t w0 = f->w0, w1 = f->w1;
     unsigned at = w0 & 0xfe, len = (w0 >> 16) & 0xff, dst = hle_dm16(t, f2L->movemem_tab + at), k;
-    if (!((w0 & 0xfe) < 8 && ((w0 >> 5) & 0x1fff) == 0))
-        return hle_decline(t, "G_MTX with an unusual index");
-    if (MUT(230, ((len | 7) + 1) != 64, 0))              /* a short DMA leaves the rest of the matrix as it was in DMEM, a long one runs on over the state after it */
-        return hle_decline(t, "G_MTX with an unusual length");
+    /* The handler falls into G_MOVEMEM's: the destination is the table entry plus (w0 >> 5), the length is the command's. A game's matrix command has no offset and 64 bytes. A load (flag 0x02)
+     * with others is G_MOVEMEM plus the stale marks (Polaris SnoCross patches 24 bytes of the projection matrix so): the same guards. A multiply would take the rest of its operand from the scratch of
+     * the last one, and a long DMA runs on over the state behind the matrix */
+    if (MUT(230, !((w0 & 0xfe) < 8 && ((w0 >> 5) & 0x1fff) == 0 && ((len | 7) + 1) == 64), 0)) {
+        if (!MUT(595, w0 & 2, 0) || (w0 & 0xfe) > 14 || ((len | 7) + 1) > 64) {
+            static char why[64];
+            snprintf(why, sizeof why, "G_MTX with an unusual index or length (%06x)", (unsigned)(w0 & 0xffffff));
+            return hle_decline(t, why);
+        }
+        dst = (dst + MUT(596, (w0 >> 5) & 0x1fff, 0)) & 0x1fff;
+        if (f3_store_unmodelled(f, dst, len))
+            return hle_decline(t, "G_MTX into the microcode's own buffers");
+    }
     if (f->trace)
         fprintf(stderr, "  MTX flags %02x dst %03x len %u sp %08x seg %08x\n", w0 & 0xff, dst, len + 1, hle_dm32(t, 0xf4), seg_addr(t, w1));
     if ((w0 & 5) == 0) {                                /* push: the current modelview matrix goes to the matrix stack in RDRAM (pointer at 0xf4, which moves up by 64) */
@@ -942,6 +951,11 @@ static int run_loop(struct f3 *f, int *handover)
             hle_st32(t, 0xd8, w1);
             break;
         case K_HALF2:
+            if (MUT(592, b->l3, 0)) {
+                hle_st32(t, f->s7, hle_dm32(t, 0xc0));
+                hle_st32(t, f->s7 + 4, hle_dm32(t, 0xc4));
+                f->s7 += 8;
+            }
             hle_st32(t, f->s7, hle_dm32(t, 0xd0));
             hle_st32(t, f->s7 + 4, hle_dm32(t, 0xd4));
             hle_st32(t, f->s7 + 8, hle_dm32(t, 0xd8));
@@ -994,6 +1008,10 @@ static int run_loop(struct f3 *f, int *handover)
             } else if (kd == K_ED) {
                 hle_st32(t, 0xc0, w0);
                 hle_st32(t, 0xc4, w1);
+                if (MUT(593, b->l3, 0)) {
+                    hle_st32(t, 0x3e0, (w0 >> 12 & 0xfff) << 16 | (w0 & 0xfff));
+                    hle_st32(t, 0x3e4, (w1 >> 12 & 0xfff) << 16 | (w1 & 0xfff));
+                }
             }
             if (kd != K_SYNC)
                 hle_st32(t, f->s7 + MUT(1, 4, 0), w1);
@@ -1011,12 +1029,24 @@ static int run_loop(struct f3 *f, int *handover)
         case K_POPMTX:
             rc = cmd_popmtx(f);
             break;
+        case K_LINE3D:
         case K_TRI1:
+        case K_TRI2:
+            if (MUT(594, b->l3, 0)) {
+                (void)f3_cmd_interp(f);
+                f->ho_req = 0;
+                *handover = 1;
+                return HLE_OK;
+            }
+            if (kd == K_LINE3D)
+                return hle_decline(t, "G_LINE3D");
+            if (kd == K_TRI2)
+                goto tri2;
             rc = tri_consts(f);
             if (rc == HLE_OK)
                 rc = do_tri(f, w0);
             break;
-        case K_TRI2:                                    /* the second triangle first */
+        tri2:                                           /* the second triangle first */
             rc = tri_consts(f);
             if (rc == HLE_OK)
                 rc = do_tri(f, w1);
@@ -1163,6 +1193,8 @@ static unsigned classify(const struct f3dex2_build *b, unsigned h)
         return K_MVP;
     if (b->tri4 && h == b->tri4)
         return K_TRI4;
+    if (b->line3d && h == b->line3d)
+        return K_LINE3D;
     for (i = 0; b->ext && b->ext[i][0] != 0xffff; i++)
         if (b->ext[i][0] == h)
             return b->ext[i][1];

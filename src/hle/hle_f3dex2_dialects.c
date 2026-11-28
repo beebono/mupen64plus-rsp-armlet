@@ -15,7 +15,10 @@ static const struct f3dex2_build l_b_ex2_208 = {
     .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0x7bc, .tri2 = 0x7b4, .vtx = 0x4f8,
     .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc80, .culldl = 0xc40, .branchz = 0xc68, .reject_mask = 0x7070, .load_key = 0xcf7664aee1658511ull };
 
-HLE_UCODE(l_ex2_d2d1) = { .id = 0xd2d1f9f2e7dfe1abull, .name = "F3DEX 2.08 (WinBack, Mario Golf, Hydro Thunder, Dr. Mario 64, RR64 ...)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_ex2_208, F3DEX2_DEAD };
+/* (Bass Rush's tasks end in the L3DEX fifo 2.08 text they load: its display list buffer starts at 0x8e8, hle_l3dex2.c) */
+static const struct hle_dead_range l_dead_ex2_208[] = { F3DEX2_DEAD_RANGES, { 0x8e8, 0x920 } };
+HLE_UCODE(l_ex2_d2d1) = { .id = 0xd2d1f9f2e7dfe1abull, .name = "F3DEX 2.08 (WinBack, Mario Golf, Hydro Thunder, Dr. Mario 64, RR64 ...)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_ex2_208,
+    .ring_off = 0xfe8, .dead = l_dead_ex2_208, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
 /* F3DEX2 2.04 (Buck Bumble, Cruis'n World) and 2.04H (Kirby 64, Super Smash Bros.) */
 static const struct f3dex2_build l_b_ex2_204 = {
@@ -79,10 +82,14 @@ HLE_UCODE(l_bg) = { .id = 0xe48f5dc9bed2fe3dull, .name = "F3DEXBG.NoN 2.08 (Conk
 /* Builds derived offline from their texts (tools/derive_build.py, docs/ucode-derive.md; the jump tables and the load keys re-read from the dumps) and verified with ARMLET_HLE_VERIFY on the games that run them:
  * F3DEX.NoN 2.08 (the registered 2.08 with the NoN reject mask), F3DEX 2.06 (the pcs of OoT's F3DZEX.NoN 2.06H, the near-clipping reject mask, zex, but G_BRANCH_Z compares the screen z: bz_z; found by the synthetic `misc` case, 149 of 1000 seeds), F3DEX.NoN 2.07 (Donkey Kong 64's pcs, NoN reject mask).
  * Rocket's F3DEX 2.07 is Donkey Kong 64's text: the same id since the id covers the whole 4 KiB. */
+/* a task that ends in a text it loaded leaves that build's scratch: S2DEX's display list buffer and output buffers (hle_s2dex2.c), the Rej texts' buffer at 0x910 (the equivalence shim masks by the ucode a task
+ * starts with). Battlezone and Bomberman 64: The Second Attack load S2DEX fifo 2.08 from F3DEX.NoN 2.08. */
+static const struct hle_dead_range l_dead_ex2_ld2[] = { F3DEX2_DEAD_RANGES, { 0x910, 0x920 }, { 0x418, 0x890 }, { 0x8c0, 0xc90 } };
+#define EX2_LD2 .ring_off = 0xfe8, .dead = l_dead_ex2_ld2, .n_dead = sizeof(l_dead_ex2_ld2) / sizeof(l_dead_ex2_ld2[0])
 static const struct f3dex2_build l_b_ex2_208n = {
     .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0x7bc, .tri2 = 0x7b4, .vtx = 0x4f8,
     .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc80, .culldl = 0xc40, .branchz = 0xc68, .reject_mask = MUT(318, 0x70b0, 0x7070), .load_key = 0x6f36ef1549b31211ull };
-HLE_UCODE(l_ex2_9875) = { .id = 0x9875370e17e420abull, .name = "F3DEX.NoN 2.08 (Banjo-Tooie, LEGO Racers, Star Wars Episode I Racer)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_208n, F3DEX2_DEAD };
+HLE_UCODE(l_ex2_9875) = { .id = 0x9875370e17e420abull, .name = "F3DEX.NoN 2.08 (Banjo-Tooie, LEGO Racers, Star Wars Episode I Racer)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_208n, EX2_LD2 };
 static const struct f3dex2_build l_b_ex2_206 = {
     .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7b4, .tri2 = 0x7ac, .vtx = 0x4f0,
     .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc74, .culldl = 0xc34, .branchz = 0xc5c, .zex = 1, .bz_z = 1, .reject_mask = MUT(320, 0x7070, 0x70b0), .load_key = 0x549ebb163e63b994ull };
@@ -111,9 +118,7 @@ HLE_UCODE(l_turok) = { .id = 0x7847866d95f40933ull, .name = "F3DEX.NoN fifo 2.05
 /* their tasks may end in a text they load (F3DLX.Rej 2.03 / 2.05: its display list buffer begins 0x10 lower; S2DEX 2.05: its state and buffers), whose dead ranges are theirs too
  * (the equivalence shim masks by the ucode a task starts with) */
 static const struct hle_dead_range l_dead_ex2_ld[] = { F3DEX2_DEAD_RANGES, { 0x910, 0x920 } };
-static const struct hle_dead_range l_dead_ex2_ld2[] = { F3DEX2_DEAD_RANGES, { 0x910, 0x920 }, { 0x418, 0x890 }, { 0x8c0, 0xc90 } };
 #define EX2_LD .ring_off = 0xfe8, .dead = l_dead_ex2_ld, .n_dead = sizeof(l_dead_ex2_ld) / sizeof(l_dead_ex2_ld[0])
-#define EX2_LD2 .ring_off = 0xfe8, .dead = l_dead_ex2_ld2, .n_dead = sizeof(l_dead_ex2_ld2) / sizeof(l_dead_ex2_ld2[0])
 static const struct f3dex2_build l_b_ex2_205n = {
     .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7ac, .tri2 = 0x7a4, .vtx = 0x4e8,
     .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc6c, .culldl = 0xc2c, .branchz = 0xc54, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x70b0, .load_key = 0xe72e59bba43c0541ull };

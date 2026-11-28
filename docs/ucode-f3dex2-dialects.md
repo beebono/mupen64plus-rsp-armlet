@@ -239,3 +239,39 @@ builds the id the same way (`g | 0xc8 | tex`): `geom_def()` now includes it (mut
 declined 216 of 768 tasks, the heavy ones (74 % of its graphics RSP time). The check exists because a command read from inside the ring would be bytes the compare does not care about; the commands
 behind the list's G_ENDDL are never run. Now a window that starts inside the ring declines as before; one that only reaches into it arms a check of each command's own address until the next refill
 (`f3.ring_arm`, mutations 589 / 590).
+
+## 11. L3DEX fifo 2.04 / 2.05 / 2.07 / 2.08, and G_MTX as a move (2026-11-28)
+
+**The texts.** L3DEX 2.x is the line microcode of the series: F3DEX2's command loop, state commands and G_VTX on another DMEM layout, and line code where F3DEX2 has its triangle setup and clipper
+(`hle_l3dex2.c`). Five games start tasks with it (Hey You, Pikachu!, Pikachuu Genki de Chuu, WinBack x3) and seven load it in the middle of an F3DEX task.
+
+| build | id (load key) | pcs: lines (G_TRI1, G_TRI2 / G_QUAD, G_LINE3D) | games |
+|---|---|---|---|
+| `l_b_l3_204` | loaded only (`9804312a6a3af9a5`) | 0x5a8, 0x594, 0x5f8 | NASCAR 2000 |
+| `l_b_l3_205` | `b3dfb88d4bd1c481` (`47cd6567485f69b9`) | 0x5c0, 0x5ac, 0x610 | Pikachuu Genki de Chuu |
+| `l_b_l3_207` | loaded only (`02f2590193df69b9`) | 0x5c0, 0x5ac, 0x610 | NASCAR 99, Polaris SnoCross |
+| `l_b_l3_208` | `cd32d8e5555c1bfc` (`d321d92949f193ae`) | 0x5c8, 0x5b4, 0x618 | Hey You, Pikachu!, WinBack; loaded by Battlezone, Bass Rush, Bomberman 64: The Second Attack, Baku Bomberman 2 |
+
+The four share one layout (`l_lay_l3`): 32 vertex slots from 0x3e8 (F3DEX2: 0x420), the display list buffer at 0x8e8 .. 0x990, the line clipper's vertices from 0x990, output buffers of 488 bytes at
+0xa80 and 0xd20 (toggle 0x360). There is no clipping or lighting overlay: the initialisation relocates only the descriptors of the overlays 0 and 1. The 2.04 text has the 2.04 generation's vertex
+stores (`gen204`).
+
+**What differs in the shared part** (`f3dex2_build.l3`):
+
+- G_VTX has no lighting branch: the geometry mode's G_LIGHTING is not read, the colours go through as they are.
+- G_SETSCISSOR also stores the four coordinates as halfwords at 0x3e0 .. 0x3e6 (the line clipper's bounds); the initialisation does the same from the remembered command at 0xc0.
+- G_RDPHALF_2 emits 24 bytes: the remembered scissor command, then the rectangle.
+
+**The line commands** run on the microcode's own handler (`f3_cmd_interp`, section 10's mechanism): the front-end has no line code. The handlers read the vertex slots, the scissor and the clip
+planes from DMEM and write the RDP commands through the microcode's own flush; the clipper's new vertex goes through G_VTX's store code with its own inputs. No vector lane left by a native G_VTX
+reaches DMEM or the RDP list: ref, native, verifier and poison runs are identical on all eleven titles (docs/testing.md).
+
+**Cost** (desktop, second launch of the coverage run, graphics RSP time of the window): NASCAR 99 450 -> 139 ms, NASCAR 2000 851 -> 326 ms, Polaris SnoCross' F3DEX.NoN tasks 752 -> 192 ms (with
+the G_MTX change below); WinBack's L3DEX tasks 4.1 -> 1.8 ms. The gain is mostly the F3DEX tasks that load L3DEX, which the loop declined whole before.
+
+**Dead ranges.** `l_dead_l3`: 0x8e8 .. 0xfb8. The hosts end tasks in the text they loaded: F3DEX 2.08 `d2d1` carries 0x8e8 .. 0x920 (Bass Rush), F3DEX.NoN 2.08 `9875` S2DEX's buffers (Battlezone and
+Bomberman 64: The Second Attack load S2DEX fifo 2.08 as well).
+
+**G_MTX as a move.** The G_MTX handler pushes if asked, marks the MVP and the lights stale and falls into G_MOVEMEM's code: destination = table entry + (w0 >> 5), length from the command. Polaris
+SnoCross loads 24 bytes of a projection matrix with it (`da100003`) and uses the offset in other commands, which the guards declined (722 of 1472 tasks). A load (flag 0x02) with any offset and a length up
+to 64 bytes now runs as that move, under G_MOVEMEM's guards; a multiply with either still declines (its operand's tail would be the last multiply's scratch).
