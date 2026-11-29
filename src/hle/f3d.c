@@ -113,9 +113,12 @@ static int flush_pending(struct f3d_task *f)
     } else
         hle_rdram_write(t, f->W, t->dmem + (f->L->outbuf >> 2), f->pend);
     f->W += f->pend;
-    f->pend = 0;
     hle_st32(t, f->L->rdp_wp, f->W);
-    hle_mtc0(t, 9, f->W);
+    if (f->b->dram)
+        hle_st32(t, f->L->fifo + 4, hle_dm32(t, f->L->fifo + 4) + MUT(757, f->pend, 0));
+    else
+        hle_mtc0(t, 9, f->W);
+    f->pend = 0;
     return HLE_OK;
 }
 
@@ -123,10 +126,10 @@ static int flush_pending(struct f3d_task *f)
 static unsigned begin_cmd(struct f3d_task *f, unsigned n)
 {
     struct hle_task *t = f->t;
-    if (f->pend && (f->W + f->pend + n > f->E || f->pend + n > 0xfc0u - f->L->outbuf)) {
+    if (f->pend && ((!f->b->dram && f->W + f->pend + n > f->E) || f->pend + n > 0xfc0u - f->L->outbuf)) {
         flush_pending(f);
     }
-    if (!f->pend) {
+    if (!f->pend && !f->b->dram) {
         uint32_t c;
         if (f->W + n > f->E) {                              /* does not fit: wrap to the start of the FIFO */
             if (*t->cr[11] & 0x400) { hle_decline(t, "DPC start valid while wrapping the FIFO"); return 0; }
@@ -239,6 +242,8 @@ struct src { const uint32_t *img; unsigned base; int ram; };
 static inline int ring_hit(const struct f3d_task *f, uint32_t a, uint32_t n)
 {
     a &= 0x7ffff8;
+    if (f->b->dram)                                         /* what the task has appended so far (S: where it started) */
+        return a < ((f->W + f->pend) & 0xffffff) && a + n > (f->S & 0x7fffff);
     return a < (f->E & 0xffffff) && a + n > (f->S & 0x7fffff);
 }
 static struct src fetch(struct f3d_task *f, uint32_t dram, uint32_t lenreg)
@@ -941,6 +946,8 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
     f.W = hle_dm32(t, L->rdp_wp);
     f.S = hle_dm32(t, L->fifo);
     f.E = hle_dm32(t, L->fifo + 4);
+    if (b->dram)
+        f.S = f.W;
     f.ov = OV_TEXT;
     f.s7 = c.r[23];
     if ((f.k0 & 7) || f.gp != 320)
@@ -1142,6 +1149,8 @@ end:
     /* the end of the task: the overlay 3 code is loaded and runs (Sprite2D: the code is in the text): SP_STATUS gets SIG2, BREAK */
     if (!b->spr)
         load_overlay(&f, 3);
+    if (b->dram)                                        /* its exit code writes the two words at lay.fifo (the second is the byte count) to the address the OSTask gave for the size */
+        hle_dma_write(t, L->fifo, hle_dm32(t, MUT(758, L->fifo - 0x10, L->fifo - 0x0c)), 7);
     hle_mtc0(t, 4, 0x4000);
     hle_break(t, b->pc[F3PC_brk] + 4);
     return HLE_OK;
@@ -1177,6 +1186,10 @@ static const struct f3d_build l_habu = { .lay = &f3d_layout_a,
 static const struct f3d_build l_pw = { .lay = &f3d_layout_pw,
     .pc = { 0x060, 0x0a8, 0x7a0, 0x3dc, 0x558, 0x568, 0x754, 0x20c, 0, 0x380, 0x384, 0x378, 0x370, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x250, 0x30c, 0 },
     .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 4, .load_key = 0x092eac93aa4c29c8ull };
+/* Blast Corps' level select (2.0D): SM64's code and clip flag word with G_CULLDL mask 0x7070, the overlays at 0x778, and the lists collected in RDRAM (dram) */
+static const struct f3d_build l_bc = { .lay = &f3d_layout_a,
+    .pc = { 0x060, 0x0a8, 0x7a0, 0x3e8, 0x564, 0x574, 0x740, 0x218, 0, 0x38c, 0x390, 0x384, 0x37c, 0x364, 0x354, 0x334, 0x2d8, 0x2d0, 0x2ac, 0x294, 0x25c, 0x318, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 4, .dram = 1, .load_key = 0xc55f47174882d21aull };
 /* Wave Race 64: the buffers 0x280 further up, the loop's gp the end address of the buffer, its own vertex and triangle encodings (the index scaled by 5), no front-face culling and no flat
  * shading, the shade block when any of the three low geometry bits is set (10.5.2), G_POPMTX sets the stale flag, op 0xb5 the quad; the overlays at 0x7c8 */
 static const struct f3d_build l_wr = { .lay = &f3d_layout_wr,
@@ -1279,6 +1292,8 @@ F3D_UCODE(l_f3d_sm64, 0x94c7cfdd2c872523ull, "Fast3D 2.0D (Super Mario 64)", l_s
 F3D_UCODE(l_f3d_wg, 0x122f152de0e67156ull, "Fast3D 2.0D (Wayne Gretzky's 3D Hockey, USA Rev 1)", l_wg, l_dead_sm64);
 F3D_UCODE(l_f3d_habu, 0xd3e0267a057e3db0ull, "Fast3D (Saikyou Habu Shougi)", l_habu, l_dead_sm64);
 F3D_UCODE(l_f3d_pw, 0x3e9b9c3a6ebde1e0ull, "Fast3D 2.0D (Pilotwings 64)", l_pw, l_dead_sm64);
+/* the lists stay in RDRAM for the CPU to hand over: compared as RDRAM the task wrote, no ring */
+F3D_UCODE_R(l_f3d_bc, 0x2f411927a2df64a8ull, "Fast3D 2.0D (Blast Corps' level select; lists kept in RDRAM)", l_bc, l_dead_sm64, 0);
 F3D_UCODE_R(l_f3d_wr, 0xfb483893c5b0ad3dull, "Fast3D 2.0D (Wave Race 64)", l_wr, l_dead_wr, 0xfe8, .rdp_cmd_size = f3d_wr_cmd_size);
 /* the lists go through a ring in DMEM (no ring in RDRAM) */
 F3D_UCODE_R(l_f3d_mm, 0x4212d63f6e483348ull, "Fast3D 2.0H (Mischief Makers, War Gods; XBUS)", l_mm, l_dead_tt, 0, .flags = HLE_F_XBUS_OK);

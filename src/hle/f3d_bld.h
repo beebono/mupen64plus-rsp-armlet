@@ -45,6 +45,7 @@ struct f3d_build {
     uint16_t pal, pal_pc;               /* Perfect Dark: the palette's DMEM address and the handler of class-0 op 7, which copies the operand there, or 0 */
     uint8_t spr;                        /* Sprite2D (2.0H; docs/ucode-sprite2d.md): no geometry, the uSprite lives in the geometry buffer (every class-0 DMA is done), no overlay 3 (the task ends at brk) */
     uint16_t spr_draw, spr_flip;        /* Sprite2D: the handlers of G_SPRITE2D_DRAW (0xbd) and G_SPRITE2D_SCALEFLIP (0xbe) */
+    uint8_t dram;                       /* Blast Corps' level select: the lists are appended to a buffer in RDRAM (the pointer at lay.rdp_wp, the byte count added to the word at lay.fifo + 4) and never handed to the RDP: no DPC register is written, nothing wraps or waits; not in the derivation's record */
     uint64_t load_key;                  /* FNV-1a-64 of the text's first 0xf48 bytes (the derivation's record key; 0: no dump of the text) */
 };
 

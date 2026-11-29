@@ -2075,3 +2075,19 @@ table at 0x308 without G_MW_POINTS and with the indices 2 lower, and G_MOVEMEM's
 **Wave Race 64 (Europe)** has the USA text and data and declined every task with "unusual state at the command loop": its boot code starts with `j 0x064`, Wave Race's loop head, so the interpreter that runs the
 boot and start-up code stopped after two instructions with the last task's registers. The start-up run now goes on while the word at the head's address is still the one the boot code had there (mutation 583).
 
+## 19. Blast Corps' level select: the lists kept in RDRAM (2026-11-29)
+
+`2f411927a2df64a8` (2.0D; Blast Corps, Blastdozer) is SM64's code and clip flag word (masks 0x4343 / 0x7070, G_CULLDL with 0x7070, the overlays at 0x778) with a third output transport, `f3d_build.dram` (`l_bc`):
+
+- the start-up stores the OSTask's output buffer address at `lay.rdp_wp` (sp + 24) and the address the OSTask gives for the output size at sp + 48, and writes `DPC_STATUS` once (XBUS off);
+- the flush (0x178) adds the byte count to the word at sp + 68 (`lay.fifo + 4`), DMAs the output buffer to the pointer and advances it. No room check, no wrap, no wait, **no DPC register**:
+  the RDP never sees the list from the RSP (the game's CPU starts it later);
+- the exit code (overlay 3, 0x780) DMAs the 8 bytes at sp + 64 (the second word is the count) to the size address, then SP_STATUS and BREAK.
+
+The front-end collects the commands as for the FIFO builds and writes them with the pointer and the count; the lists are compared as RDRAM the task wrote (no ring: `ring_off` 0). A read from the bytes
+appended so far declines like a read from the ring. The derivation's record does not know `dram`: without `l_bc` among the references the text is NONE (31 unexplained words, the flush), with it the
+leave-one-out record equals the hand-written one.
+
+Not covered: the level select's other text, about one task in a hundred, each with an id of its own (game floats inside the 4 KiB the id covers). It is another image (`1d12f4b31150a7ba` in the dumps: one overlay,
+no overlay table, the code 0x1f8 further on and 0x700 bytes of code this text does not have) and has no build.
+

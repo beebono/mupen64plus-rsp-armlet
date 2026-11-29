@@ -1501,3 +1501,18 @@ Susume (1.05) was not run again: the 1.x unit of the rectangle is covered by `te
 game's one decline (a `G_BG_COPY` with a frame position outside the kernel's domain), run by the JIT from the state the native task before it left, and the routine's first `VSUB` takes VCO from there. The S2DEX 1.x records now carry
 `HLE_F_VCO_CLEAR` (docs/ucode-s2dex1.md, section 7). Desktop, 3600 frames: Susume `ref` against native, verify, `ARMLET_HLE_POISON=1` and the DMEM poison identical (3198 of 3200 native, 3198 compared, 0 differences); Yoshi's Story,
 Pokemon Puzzle League, GT 64, City-Tour GP and Bangaioh verify and `ARMLET_HLE_POISON=1` identical, no JIT run ending with VCO set. Mutation 755 (no clearing): Susume's poison run differs at call 2013 again.
+
+## Blast Corps' level select (2026-11-29; docs/ucode-f3d.md section 19)
+
+`2f411927a2df64a8`, the Fast3D 2.0D text that keeps its lists in RDRAM (`l_bc`, `f3d_build.dram`).
+
+| check | result |
+|---|---|
+| captured tasks (`test-output/bc/cap`, every third JIT task of 5400 frames of Blast Corps (Europe)), `armlet-native-replay`, and with `--oracle` | 333 of 333 equal, 0 declined |
+| gates, desktop, 5400 frames, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1` with `ARMLET_DMEM_POISON=mask`, and `armlet`: Blast Corps (Europe), Blast Corps (USA, Rev 1), Blastdozer | identical in all four, 4927 tasks compared each, 0 differences, 0 declined |
+| native share of all graphics tasks (`ARMLET_UCODE_STATS`, default mode, 5400 frames) | Blast Corps (Europe) 4937 of 4992 (98.9 %), Blastdozer 4807 of 4864 (98.8 %); the rest are the one-task ids of the other text. Before: 85 % |
+| mutations 757 (the byte count not added) and 758 (the size written through the wrong pointer) | 333 of 333 captured tasks differ, each |
+| `derive_check.sh`, `derive_c_check.sh` (1482 pairs, 19 mutants), `armlet-probe-replay --sync` (67 references) | pass; `derive_refs.c` regenerated |
+
+Not run on aarch64 or on a device.
+
