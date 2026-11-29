@@ -927,8 +927,10 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
         c.stop_pc = b->pc[F3PC_head];
         boot_w = t->imem[c.stop_pc >> 2];
         rc = hle_rsp_run(t, &c);
-        /* a boot code that passes the head's address itself (Wave Race 64 EU's starts with j 0x064, Wave Race's head): go on until the microcode has loaded its own code there */
-        while (MUT(583, rc == HLE_STOP && t->imem[c.stop_pc >> 2] == boot_w, 0))
+        /* a boot code that passes the head's address itself (Wave Race 64 EU's starts with j 0x064, Wave Race's head): go on until the microcode has loaded its own code there.
+         * Only a stop on the boot code's jump is that: IMEM still holds the text when the task before ran the same microcode (Flying Dragon EU's runs of Sprite2D tasks), and the
+         * word at the head is then the same after the load as before it */
+        while (MUT(583, rc == HLE_STOP && t->imem[c.stop_pc >> 2] == boot_w && c.steps <= MUT(746, 2u, 0xffffffffu), 0))
             rc = hle_rsp_run(t, &c);
         PR_END(PR_BOOT);
         g_pr.steps += c.steps;
