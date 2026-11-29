@@ -1068,9 +1068,9 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
             f.ctx_ok = 0;
             break;
         case K3_MOVEWORD: {
-            unsigned ii = w0 & 0xff;
-            unsigned off = (w0 >> 8) & 0xffff;
-            if (ii > 0x10 || (ii & 1))
+            unsigned ii = b->mw_old ? ((w0 >> 8) & 0xff) + MUT(745, 2u, 0u) : w0 & 0xff;       /* (the table's entries are the later table's, one index on) */
+            unsigned off = b->mw_old ? w0 & 0xff : (w0 >> 8) & 0xffff;
+            if (ii > (b->mw_old ? 0x0au : 0x10u) || (ii & 1))
                 return hle_decline(t, "G_MOVEWORD index outside the table");
             {
                 /* a game's offsets are words within the group: segments 0 .. 0x3c, the light colours up to the last light, G_MW_POINTS
@@ -1081,11 +1081,11 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
                     snprintf(why, sizeof why, "G_MOVEWORD offset outside what a game writes (index %02x offset %04x)", ii, off);
                     return hle_decline(t, why);
                 }
-                if (ii == 0x0c && hle_dm16(t, L->mw_tab + ii) != (unsigned)L->vtx_base)
+                if (ii == 0x0c && !b->mw_old && hle_dm16(t, L->mw_tab + ii) != (unsigned)L->vtx_base)
                     return hle_decline(t, "G_MW_POINTS table entry is not the vertex buffer");
             }
             {
-                unsigned a = hle_dm16(t, L->mw_tab + ii) + ((w0 >> 8) & 0xffff);
+                unsigned a = hle_dm16(t, L->mw_tab + ii - (b->mw_old ? 8u : 0u)) + off;
                 st32u(t, a, w1);
                 f.ctx_ok = 0;
                 if ((a & 0xfff) + 4 > (unsigned)L->vtx_base && (a & 0xfff) < (unsigned)(L->vtx_base + f3d_nslots(L) * F3D_VSTRIDE))
@@ -1172,6 +1172,14 @@ unsigned f3d_wr_cmd_size(unsigned first_byte)
 static const struct f3d_build l_sm64 = { .lay = &f3d_layout_a,
     .pc = { 0x060, 0x0a8, 0x780, 0x3dc, 0x558, 0x568, 0x734, 0x20c, 0, 0x380, 0x384, 0x378, 0x370, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x250, 0x30c, 0 },
     .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0xffff, .vptr_mul = 4, .load_key = 0x021a806f5839b9ddull };
+/* Wayne Gretzky's 3D Hockey (USA, Rev 1; 2.0D): the derivation's record (EXACT against SM64's): G_CULLDL with 0x7070, G_POPMTX sets the lights-stale flag */
+static const struct f3d_build l_wg = { .lay = &f3d_layout_a,
+    .pc = { 0x060, 0x0a8, 0x788, 0x3e0, 0x55c, 0x56c, 0x738, 0x20c, 0, 0x384, 0x388, 0x37c, 0x374, 0x35c, 0x34c, 0x32c, 0x2d0, 0x2c8, 0x2a4, 0x28c, 0x250, 0x310, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 4, .popmtx_stale = 1, .load_key = 0x5060c5de4d4f5dd1ull };
+/* Saikyou Habu Shougi: SM64's text with the first G_MOVEWORD */
+static const struct f3d_build l_habu = { .lay = &f3d_layout_a,
+    .pc = { 0x060, 0x0a8, 0x780, 0x3dc, 0x558, 0x568, 0x734, 0x20c, 0, 0x380, 0x384, 0x378, 0x370, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x250, 0x30c, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0xffff, .vptr_mul = 4, .mw_old = 1, .load_key = 0x29c08694512834e3ull };
 /* Pilotwings 64 (and Blast Corps' main text): the overlays at 0x788, G_TRI1 rejects with 0x7030 and G_CULLDL uses it too, its own clip flag word (10.5.1); the near-plane vector is DMEM data */
 static const struct f3d_build l_pw = { .lay = &f3d_layout_pw,
     .pc = { 0x060, 0x0a8, 0x7a0, 0x3dc, 0x558, 0x568, 0x754, 0x20c, 0, 0x380, 0x384, 0x378, 0x370, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x250, 0x30c, 0 },
@@ -1275,6 +1283,8 @@ static const struct hle_dead_range l_dead_tt[] = {
 #define F3D_UCODE(var, ident, nm, bld, dr) F3D_UCODE_R(var, ident, nm, bld, dr, 0xfe8)
 
 F3D_UCODE(l_f3d_sm64, 0x94c7cfdd2c872523ull, "Fast3D 2.0D (Super Mario 64)", l_sm64, l_dead_sm64);
+F3D_UCODE(l_f3d_wg, 0x122f152de0e67156ull, "Fast3D 2.0D (Wayne Gretzky's 3D Hockey, USA Rev 1)", l_wg, l_dead_sm64);
+F3D_UCODE(l_f3d_habu, 0xd3e0267a057e3db0ull, "Fast3D (Saikyou Habu Shougi)", l_habu, l_dead_sm64);
 F3D_UCODE(l_f3d_pw, 0x3e9b9c3a6ebde1e0ull, "Fast3D 2.0D (Pilotwings 64)", l_pw, l_dead_sm64);
 F3D_UCODE_R(l_f3d_wr, 0xfb483893c5b0ad3dull, "Fast3D 2.0D (Wave Race 64)", l_wr, l_dead_wr, 0xfe8, .rdp_cmd_size = f3d_wr_cmd_size);
 /* the lists go through a ring in DMEM (no ring in RDRAM) */

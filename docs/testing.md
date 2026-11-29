@@ -1426,3 +1426,30 @@ Mutations (`tools/hle/mutcheck_f3dam.sh test-output/f3dam/cap/hyp` with `FUZZ=` 
 | 742 | cull byte not masked | 204 |
 | 743 | fog byte to alpha instead of blue | 204 |
 | 744 | no s offset | 136 |
+
+## Small items (2026-11-29)
+
+**The Fast3D start-up kept same-microcode runs on the interpreter.** `f3d.c` runs the boot code and the initialisation on the interpreter up to the loop head, and goes on past a first stop when the word at the head is what it was
+before the run (Wave Race 64 EU's boot code starts with a jump to that address). When the task before ran the same microcode, IMEM already holds the text and the word is the same after the load too: the loop then ran the whole
+task on the interpreter (equal to the JIT, so nothing flagged it) or declined it at the 65536-step limit. Now only a stop within the boot code's first two instructions goes on (mutation 746). Flying Dragon (Europe), whose
+Sprite2D tasks come in runs: 967 of 1049 captured Sprite2D tasks declined before, 1500 of 1500 captured tasks (all four ucodes) native and equal after; 5837 of 7872 native in 5400 frames before, 7871 after.
+
+**Records.** Saikyou Habu Shougi `d3e0` (`l_habu`: SM64's text with the first G_MOVEWORD, `f3d_build.mw_old`: index in byte 2, offset in byte 3, the table 6 bytes lower without its first entry; mutation 745), Flying Dragon's
+L3DEX 1.23 `f7e9` (`l_b_l3_123`: the first 4 KiB differ from Hamster Monogatari's in four trailing words), Wayne Gretzky's 3D Hockey (USA, Rev 1) `122f` (`l_wg`: the derivation's EXACT record).
+
+| check | result |
+|---|---|
+| gates, desktop, 5400 frames, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, the poison run and `armlet` | Habu Shougi 2111 of 2112 native, Flying Dragon (Europe) 7871 of 7872, (USA) 1855 of 1856: identical, 0 differences. Gretzky (USA): identical, 763 of 1664 native (no poison run) |
+| regression of the start-up change, 3600 frames, the same four modes | Super Mario 64, Wave Race 64 (Europe), Glover (Europe), Wipeout 64 (Europe), GoldenEye 007: identical, 0 differences, every task but the first native |
+| mutations (captured tasks of Habu Shougi / Flying Dragon EU, `test-output/small`) | 745: 82 mismatches + 43 declines of 125; 746: 967 declines of 1500 |
+| `--bench` of two Habu Shougi tasks | 610 / 675 us against 2281 / 2799 us on the JIT |
+
+**Still declined: a triangle on the partner slot of an odd G_VTX** (`f3d.c`, "triangle with the partner slot of an odd G_VTX"): 900 of Gretzky (USA)'s 1664 tasks and 4064 of 4928 of Doraemon: Nobita to 3tsu no Seireiseki's. The pair store
+of an odd count writes the flags of a vertex computed from stale input into the next slot; the front-end does not keep the input buffer, so it cannot know them.
+
+**Looked at, nothing to do.** Starshot `4ecf` (registered since 25916ce: 3071 of 3072 native), Top Gear Rally 2 (USA) (3600 frames run on the registered F3DEX fifo 2.04 `6635` alone; `9804` does not appear), Gretzky (Europe)
+(the registered F3DEX 1.21 `9522`).
+
+rgdsplus, F3DAM (the rg35xxsp-toolchain bundle of arMLEt `bebd303`, 2400 f from boot, `ARMLET_HLE_VERIFY=1`): Hey You, Pikachu! and Pikachuu Genki de Chuu 4799 tasks compared each, 0 differences.
+
+`tools/hle/mutcheck_1128b.sh` (the round of S2DEX 1.05 .. F3DEX.Rej 2.08 above), run end to end for the first time: 711 .. 713 caught in 354 tasks each, 714 .. 716 in 146, 717 in 32.

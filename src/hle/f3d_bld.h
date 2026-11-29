@@ -37,6 +37,7 @@ struct f3d_build {
     uint8_t vtx_wr;                     /* G_VTX encoding of Wave Race: 04 | 5 v0 | n << 9 | 16 n - 1 */
     uint8_t gp_end;                     /* the command loop's register gp is the end address of the command buffer (and k1 the next command) instead of the byte count left */
     uint8_t tri_wr;                     /* the triangle code of Wave Race (F3D_TRIV_WR: no front-face culling, no flat shading, the shade block with any of the low three geometry bits) */
+    uint8_t mw_old;                     /* the first G_MOVEWORD (Saikyou Habu Shougi): index in byte 2, offset in byte 3, the table 6 bytes lower and without its first entry */
     uint8_t popmtx_stale;               /* G_POPMTX sets the lights-stale flag */
     uint8_t xbus;                       /* the RDP reads its lists from a ring in DMEM (outbuf .. ring_end): every command is written at the ring pointer and handed over on its own */
     uint8_t vtx12;                      /* Perfect Dark: G_VTX reads 12-byte records (f3d_load_vin12) from the operand at + (w1 & 4), the colour from the palette at `pal`; not in the derivation's record */

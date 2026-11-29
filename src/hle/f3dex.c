@@ -1561,6 +1561,7 @@ static const struct hle_dead_range l_dead_l3[] = { { 0x0b4, 0x0b6 }, { 0x106, 0x
     F1_DEAD_PADS_1 F1_DEAD_PADS_2 F1_DEAD_PADS_3 };
 #define UL(var, uid, nm, bld) HLE_UCODE(var) = { .id = (uid), .name = (nm), .fam = &f3dex1_fam, .fam_data = &(bld), .dead = l_dead_l3, .n_dead = sizeof(l_dead_l3) / sizeof(l_dead_l3[0]), .ring_off = 0xfe8, .flags = HLE_F_XBUS_OK }
 UL(l_l3_121, 0x3c7a64e0b92bd7f1ull, "L3DEX 1.21 (Wipeout 64, Hiryuu no Ken Twin; loaded by Body Harvest, Madden 64 .. 2002)", l_b_l3_121);
+UL(l_l3_123fd, 0xf7e9d3b823a231dbull, "L3DEX 1.23 (Flying Dragon)", l_b_l3_123);
 UL(l_l3_123, 0x79fbd1d6c8894655ull, "L3DEX 1.23 (Hamster Monogatari 64; loaded by Nintama Rantarou 64, Pro Mahjong Tsuwamono 64, SD Hiryuu no Ken Densetsu)", l_b_l3_123);
 
 /* ---- the 1.x Rej builds (rej1_dmem.h; docs/ucode-rej.md section 11) ------------------------------------------------------------------------------------------------------------------------------------- */
