@@ -1355,3 +1355,46 @@ Mutations (`tools/hle/mutcheck_1128b.sh`):
 | 717 | F3DLX 1.22 without `flat_a` | 32 of 120 synthetic tasks (20 of 60 on aarch64) |
 
 Not done: a device run; the lit path of 2.07 / 2.08 beyond what Super Bowling's menus and first lane draw.
+
+## T3DUX 0.83 / 0.85 and Dark Rift's T3D (2026-11-28; docs/ucode-t3dux.md)
+
+Texts `e7ddbc252cbd665b`, `bd62f4898c0cb18a`, `967bd40d505cb9cc`, front-end `hle_t3dux.c`: the object loop native, the start-up, a yield and the task's end on the interpreter. No dead ranges: DMEM is compared whole.
+
+| check | result |
+|---|---|
+| captured task starts (`ARMLET_GFX=jit` + `ARMLET_HLE_CAPTURE`, every 5th task of 7200 frames; `test-output/t3dux/cap`), `armlet-native-replay` | Last Legion UX 686, Toukon Road 2 710, Toukon Road 97 (0.83), Dark Rift 517, Space Dynamites 502: 2512 of 2512 equal to the recorded JIT result, 0 declined; aarch64 under qemu 628 of 628 (every 4th) |
+| perturbed tasks (`tools/hle/fuzz_t3dux.py`: vertices, triangle bytes, mode bits, matrices, viewport, the UX tables, the lists' `G_SETTILE` tile bits; 8 copies of 168 tasks), `--oracle` | 1329 equal to the JIT run from the same state, 15 declined (0.83's pointer advance off a command boundary), 0 mismatches. A first run found one: a T3D vertex inside the output ring is read again after the command's first two bytes are written |
+| equivalence gates, desktop, 7200 frames, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_DMEM_POISON=1 ARMLET_HLE_POISON=1` and `armlet` (the default) | the five games: hash stream, state, 6 screenshots, audio identical in the four modes |
+| native tasks and the verifier (`ARMLET_HLE_STATS=1`) | Toukon Road 959 of 960, Toukon Road 2 7039 of 7040, Last Legion UX 6783 of 6784, Dark Rift 5439 of 5440, Space Dynamites 5247 of 5248 (both ucodes of each game; the first task of a run is the JIT's); 0 differences, 0 declined |
+
+T3D's record needs `HLE_F_XBUS_OK`: its start-up sets XBUS, so every task after the first starts with it (without the flag half of Dark Rift's tasks were "not eligible"). The gates of the three T3DUX games ran on the build before that flag and before the
+replaced mutants below; the captured tasks were replayed again with the final build.
+
+Time (desktop, `--bench 200`): a Last Legion task 111 us against 483 us on the JIT, a Dark Rift task 175 us against 628 us. Not measured on a device.
+
+Mutations (`tools/hle/mutcheck_t3dux.sh` with the five capture directories; `FUZZ=` the perturbed tasks):
+
+| N | error | caught in (of 2512) |
+|---|---|---|
+| 720 | the ring wraps one flush early | 82 |
+| 721 | the texture rectangle test (0xe6 for 0xe4) | 1187 (+ 197 declined) |
+| 722 | negative reciprocal replaced by 0x7ffe | 72 |
+| 723 | screen rounding 1 for 2 | 1504 |
+| 724 | edge slope: dx << 13 | 1593 |
+| 725 | d/dx with yM - yH twice | 1530 |
+| 726 | depth d/de x 16 | 1072 |
+| 727 | cull flag 0x1000 | 412 |
+| 728 | T3D ring wraps one command early | 711 |
+| 729 | T3D list: segment rule one opcode off | 870 |
+| 730 | 0.83: pointer advance always 8 | perturbed tasks only (6) |
+| 731 | T3D: area not negated | 933 |
+| 732 | T3D: provoking vertex from byte 2 | 926 |
+| 733 | colour per vertex: the first vertex's | 169 |
+| 734 | no z test | 106 |
+| 735 | 0.85: tile byte unsigned | 576 |
+| 736 | T3D: area sum without the carry | 870 |
+| 737 | T3D: vertices 8 bytes apart | 870 |
+| 738 | `G_SETTILE` kept unmasked | perturbed tasks only (112) |
+| 739 | T3D: y not masked in the command | perturbed tasks only (226) |
+
+Two mutants of the first run were equivalent and were replaced (727, 736: a 16-bit saturation is zero only for zero).
