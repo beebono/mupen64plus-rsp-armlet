@@ -1601,13 +1601,20 @@ UR(l_lprej121, 0x9dac48512ee7d3e3ull, "F3DLP.Rej 1.21 (Ken Griffey Jr.'s Basebal
 /* ---- S2DEX 1.06 / 1.07 (hle_s2dex1.h; docs/ucode-s2dex1.md) ------------------------------------------------------------------------------------------------------------------------------------------ */
 static const struct f3dex_layout l_lay_s2d1 = { .half1 = 0xe0, .omh = 0xc8, .oml = 0xcc, .rdp_wp = 0xd4, .depth = 0xd0, .fifo = 0xfe8, .segs = 0xe8, .retstack = 0x128, .window = 0x3c0, .outbuf = 0x588 };
 /* the pcs by S2D1_PC_FIELDS: nop half0 half1 half2 enddl omh oml moveword rendermode setom segcopy scissor sync copy seldl dl movemem bg1cyc rect sprite bgcopy loadtxtr loaduc ldtx_spr ldtx_rect (read from the jump tables in the data images) */
-static const struct s2d1_build l_s2_106 = { .jt = 0x3aa, .bgc107 = 0,
+static const struct s2d1_build l_s2_106 = { .jt = 0x3aa, .bgc107 = 0, .thr = 0x8a8, .ov_len = 0x730, .ldtx_tab = 0x76,
     .pc = { 0x158, 0x000, 0x00c, 0x014, 0x038, 0x050, 0x054, 0x0b0, 0x0c8, 0x108, 0x114, 0x1f4, 0x220, 0x224, 0x184, 0x1b4, 0x1dc, 0x6e8, 0x6f4, 0x238, 0x968, 0xc84, 0xf6c, 0x258, 0x714 } };
-static const struct s2d1_build l_s2_107 = { .jt = 0x3aa, .bgc107 = 1,
+static const struct s2d1_build l_s2_107 = { .jt = 0x3aa, .bgc107 = 1, .thr = 0x8a8, .ov_len = 0x730, .ldtx_tab = 0x76,
     .pc = { 0x158, 0x000, 0x00c, 0x014, 0x038, 0x050, 0x054, 0x0b0, 0x0c8, 0x108, 0x114, 0x1f4, 0x220, 0x224, 0x184, 0x1b4, 0x1dc, 0x6e8, 0x6f4, 0x238, 0x968, 0xcb0, 0xf6c, 0x258, 0x714 } };
 static const struct f3dex1_build l_b_s2_106 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0x3a88b2c21c8ec254ull, .s2 = &l_s2_106 };
 static const struct f3dex1_build l_b_s2_105 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0xd5728495c06f1a54ull, .s2 = &l_s2_106 };   /* 1.06 with v0 for t9 in G_OBJ_LOADTXTR's dispatch */
 static const struct f3dex1_build l_b_s2_107 = { .fx = { 0, 1, 0, &l_lay_s2d1 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0x9f01e13abd30c872ull, .s2 = &l_s2_107 };
+/* S2DEX 1.03 (GT 64, City-Tour GP; docs/ucode-s2dex1.md section 9): the base handlers of 1.06 (two of them 4 bytes on), the tables, window, object blocks and output buffer 0x60 higher */
+static const struct f3dex_layout l_lay_s2d103 = { .half1 = 0xe0, .omh = 0xc8, .oml = 0xcc, .rdp_wp = 0xd4, .depth = 0xd0, .fifo = 0xfe8, .segs = 0xe8, .retstack = 0x128, .window = 0x420, .outbuf = 0x5e8 };
+static const struct s2d1_build l_s2_103 = { .jt = 0x40a, .v103 = 1, .sh = 0x60, .thr = 0x970, .ov_len = 0x758, .ldtx_tab = 0x66,
+    .pc = { 0x158, 0x000, 0x00c, 0x014, 0x038, 0x050, 0x054, 0x0b0, 0x0c8, 0x10c, 0x118, 0x1f4, 0x220, 0x224, 0xffc, 0x1b4, 0x1dc, 0x708, 0x714, 0x238, 0x990, 0xcac, 0xf6c, 0x258, 0x734 } };
+static const struct f3dex1_build l_b_s2_103 = { .fx = { 0, 1, 0, &l_lay_s2d103 }, .pc = { [F1PC_head] = 0x158, [F1PC_loaduc] = 0xf6c }, .load_key = 0x8b58e7dc5282e0a2ull, .s2 = &l_s2_103 };
+static const struct hle_dead_range l_dead_s2d103[] = { { 0x420, 0x560 }, { 0x5e8, 0xa40 }, F1_DEAD_MAIN F1_DEAD_PADS_1 F1_DEAD_PADS_3 };
+HLE_UCODE(l_s2_103u) = { .id = 0x3f5807cbfb324617ull, .name = "S2DEX 1.03 (GT 64, City-Tour GP)", .fam = &f3dex1_fam, .fam_data = &l_b_s2_103, .dead = l_dead_s2d103, .n_dead = sizeof(l_dead_s2d103) / sizeof(l_dead_s2d103[0]), .ring_off = 0xfe8 };
 /* dead at the end of a task: the display list window (the lean mode reads the list from RDRAM) and the RDP output buffer with its slack (the commands are assembled there; the flush DMAs them to the FIFO), and the F3DEX 1.x ranges: the tasks of
  * these builds load an F3DEX 1.x text (Yoshi's Story: F3DEX.NoN 1.22, Pokemon Puzzle League: F3DEX 1.23) and back, and what it leaves in its window, output buffer and scratch is not kept (the lean F3DEX 1.x path) */
 static const struct hle_dead_range l_dead_s2d1[] = { { 0x3c0, 0x500 }, { 0x588, 0x960 }, F1_DEAD_MAIN F1_DEAD_PADS_1 F1_DEAD_PADS_3 };

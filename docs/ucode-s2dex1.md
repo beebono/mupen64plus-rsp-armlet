@@ -138,3 +138,22 @@ and the sprites with a base scale of 0 or negative reciprocal are inside the tes
 (docs/ucode-coverage.md: "not investigated why the arm does not take it".) `tools/derive_build.py derive` on the 1.07 text: family `f3dex2` (S2DEX 2.x's references explain the rectangle and background code, 1166 of 1944 words aligned: the arm's floor of half is met), primary reference `l_b_s2_kirby`, 291 unexplained words, and the record's layout
 fields **conflict**: `lay.in_end` is read as 0x588 at one place (the output buffer) and as 0x500 at another (the end of the window), `lay.desc_clip` as 0x300 and as 0x8. A conflicting constant sets `knob_trouble`, which both arms
 (the loose bound and the default-record arm) refuse (`probe.c`: "no conflicting constant"). Even without the conflict the record would run the wrong loop: no `f3dex2_build` field says "single-level jump table at 0x3aa, window 0x3c0, one output buffer at 0x588". The text has a build of its own now and needs no derivation.
+
+## 9. S2DEX 1.03 (GT 64: Championship Edition, City-Tour GP)
+
+Text `3f5807cbfb324617`, record `l_b_s2_103` / `l_s2_103` (`f3dex.c`), the kernels' layout `S2_L1 == 2` (`s2dex2_int.h`). The skeleton and the low handlers are 1.06's (G_RDPSETOTHERMODE and the image commands 4 bytes on;
+no `G_SELECT_DL`); what differs:
+
+| | 1.05 / 1.06 | 1.03 |
+|---|---|---|
+| state from 0x250 up: render-mode byte and pointers, tile tables, flags, overlay table, jump table, window, object blocks, output buffer | 0x250, 0x280 / 0x290, 0x2a0, 0x2f0, 0x3aa, 0x3c0, 0x518 .. 0x530, 0x588 | 0x60 higher (`s2d1_build.sh`): 0x2b0, 0x2e0 / 0x2f0, 0x300, 0x350, 0x40a, 0x420, 0x578 .. 0x590, 0x5e8 |
+| the object matrix, the render-mode words and their tables (0x1d0 .. 0x24f) | 0x1d0, 0x1e8 / 0x1ec, 0x200 / 0x220 | 16 bytes lower: 0x1c0, 0x1d8 / 0x1dc, 0x1f0 / 0x210 |
+| new | | 0x220 .. 0x2a0: eight 16-byte rows of rectangle constants |
+| flush threshold, overlay length | 0x8a8, 0x730 | 0x970, 0x758 |
+| `G_OBJ_LOADTXTR`'s continuation table | 0x76 + 2 x opcode; the rotated rectangle is a negative cell | 0x66 + 2 x opcode; `LDTX_RECT_R` has an entry of its own (0x910) |
+| `G_OBJ_RENDERMODE` | pointers 0x230 + (w1 & 8), 0x240 + (w0 & 8) | pointers 0x220 + ((w1 << 3) & 0x70) (a 16-byte row by the low three bits), 0x2a0 + ((w1 << 3) & 8) |
+| the constant vector v28 | last lane 0xffe0 | last lane 0 (read by no code of either text) |
+
+`G_BG_1CYC` is 1.06's routine on these addresses (`s2dex103_bg.c`). **Not native:** the rectangle (`G_OBJ_RECTANGLE`, `_R`, the LDTX forms): its arithmetic is another (the 16-byte row in place of the 8-byte one, the scaled size through
+another multiply chain, the fraction masked instead of carried; text 0x73c .. 0x980); `G_OBJ_SPRITE` (its own reciprocal and slope code) and `G_BG_COPY`. The two games send no sprite and no `G_BG_COPY`; their rectangles (`LDTX_RECT_R`)
+decline the task.

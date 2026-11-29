@@ -28,7 +28,11 @@ static inline int32_t sat16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ?
 
 /* The DMEM layout the kernels work on. S2DEX 2.x is the default; a translation unit that defines S2_L1 before it includes a kernel file (s2dex1_rect.c, s2dex1_bg.c) gets S2DEX 1.06 / 1.07's: the same arithmetic
  * (the code of the rectangle and of G_BG_1CYC is word for word the same but for these addresses), the object block 0x170 higher, the rest elsewhere (docs/ucode-s2dex1.md, section 2). */
-#ifdef S2_L1
+#if defined(S2_L1) && S2_L1 == 2             /* S2DEX 1.03: the object block 0x60 higher than 1.06's, the render mode words 16 bytes lower */
+#define S2FN(n) s2dex103_##n
+enum { L_CONSTS = 0x170, L_D = 0x1d0, L_SCRATCH = 0x1b0, L_SCISSOR = 0xc0, L_TILE_STATE = 0xd2, L_TILE_TOGGLE = 0xd3, L_RM_WORDS = 0x1d8, L_RM_PTR_A = 0x2b2, L_RM_PTR_B = 0x2b4, L_RM_BYTE = 0x2b0,
+       L_TILE_W1 = 0x2ac, L_TILE_BY_SIZ = 0x2e0, L_TILE_BY_FMT = 0x2f0 };
+#elif defined(S2_L1)
 #define S2FN(n) s2dex1_##n
 enum { L_CONSTS = 0x170, L_D = 0x170, L_SCRATCH = 0x1b0, L_SCISSOR = 0xc0, L_TILE_STATE = 0xd2, L_TILE_TOGGLE = 0xd3, L_RM_WORDS = 0x1e8, L_RM_PTR_A = 0x252, L_RM_PTR_B = 0x254, L_RM_BYTE = 0x250,
        L_TILE_W1 = 0x24c, L_TILE_BY_SIZ = 0x280, L_TILE_BY_FMT = 0x290 };
@@ -43,7 +47,11 @@ static const uint32_t k_consts[16] = {
     0x08000040, 0x0002ffff, 0x40000003, 0x0008fff8,         /* v31 */
     0x01008000, 0xfe000000, 0x10000400, 0x20000200,         /* v30 */
     0x3d100001, 0x32000000, 0x27000000, 0x35242628,         /* v29: RDP command ids */
+#if defined(S2_L1) && S2_L1 == 2
+    0xfffc0400, 0x00200010, 0xfc0003ff, 0x001f0000,         /* v28 (1.03: the last lane, which no code of either text reads, is 0) */
+#else
     0xfffc0400, 0x00200010, 0xfc0003ff, 0x001fffe0,         /* v28 */
+#endif
 };
 
 #endif

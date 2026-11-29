@@ -41,6 +41,9 @@ struct s2d1_build {
     uint16_t jt;                        /* the jump table: the pc of opcode op is the halfword at jt + 2 * (int8_t)op */
     uint16_t pc[S2P_N];                 /* by S2P_* */
     uint8_t bgc107;                     /* G_BG_COPY is the routine of S2DEX 2.x (1.07), not 1.06's own */
+    uint8_t v103;                       /* S2DEX 1.03: its own G_OBJ_RENDERMODE and rectangle arithmetic; G_OBJ_SPRITE and G_BG_COPY are not native */
+    uint16_t sh;                        /* the state from 0x250 up (the tables, the window, the object blocks, the output buffer) is this much higher than in 1.06 (1.03: 0x60) */
+    uint16_t thr, ov_len, ldtx_tab;     /* the flush threshold, the length of an overlay, G_OBJ_LOADTXTR's continuation table */
 };
 
 /* the Rej words of a 1.x Rej layout (rej1_dmem.h): the slots, the mark table, the word with the y mask, the halfword that selects the output buffer (and what toggles it); the variants */

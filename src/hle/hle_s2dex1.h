@@ -6,7 +6,7 @@
  * the RDP commands are assembled in DMEM at the output pointer s7 (0x588 ..) and handed to the FIFO when it is above 0x8a8 (the microcode's flush check after every command), as one chunk, so the wrap
  * of the FIFO is decided per chunk as the microcode does; the end of the task (the outermost G_ENDDL) is the microcode's own code, run by the interpreter after the last chunk (s2_end).
  *
- * Declined (the JIT runs the task): G_OBJ_SPRITE and the rotated forms (G_OBJ_RECTANGLE_R, LDTX_SPRITE, LDTX_RECT_R), and what a game does not write (docs/ucode-s2dex1.md, section 5).
+ * Declined (the JIT runs the task): what a game does not write (docs/ucode-s2dex1.md, section 5); in S2DEX 1.03 (section 9) the rectangles, G_OBJ_SPRITE and G_BG_COPY.
  *
  * Copyright (C) 2026 arMLEt contributors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -28,6 +28,8 @@ enum {
     S2_CONSTS = 0x170, S2_RMBYTE = 0x250, S2_FLAGS = 0x2a0, S2_OVL = 0x2f0, S2_JT_LO = 0x2aa, S2_JT_HI = 0x4aa, S2_MWTAB = 0x3b6, S2_MMTAB = 0x3b8,
     S2_TXTR = 0x518, S2_SPRITE = 0x530, S2_BGOBJ = 0x520, S2_V29 = 0x190, S2_OV_ADDR = 0x238, S2_OV_LEN = 0x730
 };
+
+#define S2SH ((unsigned)f->s2->sh)                                    /* (every user has the task `f`) */
 
 static inline uint32_t s2_ld32(const struct hle_task *t, unsigned a)     /* a word at any address (the RSP's LW wraps inside DMEM a byte at a time) */
 {
@@ -53,7 +55,7 @@ static void s2_make_kinds(struct f3dex_task *f)
     unsigned op;
     for (op = 0; op < 256; op++) {
         unsigned ea = (f->s2->jt + 2 * (int)(int8_t)op) & 0xfff;
-        f->kind[op] = (ea + 1 >= S2_IN && ea < S2_IN_END) ? (uint8_t)S2K_BAD : (uint8_t)s2_classify(f->s2, hle_dm16(f->t, ea) & 0xffc);
+        f->kind[op] = (ea + 1 >= (S2_IN + S2SH) && ea < (S2_IN_END + S2SH)) ? (uint8_t)S2K_BAD : (uint8_t)s2_classify(f->s2, hle_dm16(f->t, ea) & 0xffc);
     }
 }
 
@@ -73,10 +75,10 @@ static void s2_cells_changed(struct f3dex_task *f, unsigned a, unsigned n)
 static int s2_ov_match(struct f3dex_task *f, int k)
 {
     struct hle_task *t = f->t;
-    unsigned d = S2_OVL + 8 * k;
+    unsigned d = (S2_OVL + S2SH) + 8 * k;
     uint32_t dram = hle_dm32(t, d) & 0x7ffff8;
     unsigned len = hle_dm16(t, d + 4) + 1;
-    if (len != S2_OV_LEN || dram + len > 0x800000)
+    if (len != f->s2->ov_len || dram + len > 0x800000)
         return 0;
     return memcmp((const uint8_t *)t->imem + S2_OV_ADDR, t->rdram + dram, len) == 0;
 }
@@ -97,7 +99,7 @@ static int s2_enter(struct f3dex_task *f, const struct hle_cpu *c)
         return hle_decline(t, "RDP write pointer not 8-byte aligned");
     if (*t->cr[11] & 1)
         return hle_decline(t, "XBUS still set after the start of the task");
-    if ((f->k0 & 7) || c->r[HLE_REG_K1] != (uint32_t)-320 || f->s7 != S2_OUT)
+    if ((f->k0 & 7) || c->r[HLE_REG_K1] != (uint32_t)-320 || f->s7 != (S2_OUT + S2SH))
         return hle_decline(t, "unusual state at the command loop");
     f->s2ov = s2_ov_match(f, 1) ? 1 : s2_ov_match(f, 2) ? 2 : 0;
     if (!f->s2ov)
@@ -110,7 +112,7 @@ static int s2_enter(struct f3dex_task *f, const struct hle_cpu *c)
 static void s2_ovl(struct f3dex_task *f, int k)
 {
     struct hle_task *t = f->t;
-    unsigned d = S2_OVL + 8 * k;
+    unsigned d = (S2_OVL + S2SH) + 8 * k;
     if (f->s2ov == k)
         return;
     hle_dma_read(t, hle_dm16(t, d + 6), hle_dm32(t, d), hle_dm16(t, d + 4));
@@ -129,7 +131,7 @@ static void s2_dma_rd(struct f3dex_task *f, unsigned mem, uint32_t dram, uint32_
 static int s2_flush(struct f3dex_task *f)
 {
     struct hle_task *t = f->t;
-    unsigned n = f->s7 - S2_OUT;
+    unsigned n = f->s7 - (S2_OUT + S2SH);
     int w;
     if (f->exact) {
         if (flush(f, n) != HLE_OK)
@@ -138,15 +140,15 @@ static int s2_flush(struct f3dex_task *f)
         w = out_reserve(f, n);
         if (w < 0)
             return HLE_DECLINE;
-        memcpy(&f->stage[w], t->dmem + (S2_OUT >> 2), n);
-        *t->cr[0] = S2_OUT + n;                             /* (the registers the DMA write leaves, hle_dma_write) */
+        memcpy(&f->stage[w], t->dmem + ((S2_OUT + S2SH) >> 2), n);
+        *t->cr[0] = (S2_OUT + S2SH) + n;                             /* (the registers the DMA write leaves, hle_dma_write) */
         *t->cr[1] = f->wp;
         *t->cr[3] = 0xff8;
     }
-    f->s7 = S2_OUT;
+    f->s7 = (S2_OUT + S2SH);
     return HLE_OK;
 }
-static inline int s2_chk(struct f3dex_task *f) { return (int32_t)(f->s7 - MUT(520, S2_THR, S2_THR + 8)) > 0 ? s2_flush(f) : HLE_OK; }
+static inline int s2_chk(struct f3dex_task *f) { return (int32_t)(f->s7 - MUT(520, f->s2->thr, f->s2->thr + 8)) > 0 ? s2_flush(f) : HLE_OK; }
 
 static inline void s2_put(struct f3dex_task *f, uint32_t w0, uint32_t w1)
 {
@@ -190,7 +192,9 @@ static int s2_rect(struct f3dex_task *f, uint32_t w1, int fresh, int rot)
     int rc;
     s2_ovl(f, 1);
     if (fresh)
-        s2_dma_rd(f, S2_SPRITE, seg(f, w1), 23);
+        s2_dma_rd(f, (S2_SPRITE + S2SH), seg(f, w1), 23);
+    if (f->s2->v103)
+        return hle_decline(t, "S2DEX 1.03 rectangle");
     rc = rot ? s2dex1_obj_rect_r(t->dmem, &s7) : s2dex1_obj_rect(t->dmem, &s7);
     if (rc == S2_UNSUPPORTED)
         return hle_decline(t, "S2DEX rectangle");
@@ -208,7 +212,9 @@ static int s2_sprite(struct f3dex_task *f, uint32_t w1, int fresh)
     int rc;
     s2_ovl(f, 1);
     if (fresh)
-        s2_dma_rd(f, S2_SPRITE, seg(f, w1), 23);
+        s2_dma_rd(f, (S2_SPRITE + S2SH), seg(f, w1), 23);
+    if (f->s2->v103)
+        return hle_decline(t, "S2DEX 1.03 sprite");
     rc = s2dex1_obj_sprite(t->dmem, &s7);
     if (rc == S2_UNSUPPORTED)
         return hle_decline(t, "S2DEX sprite");
@@ -230,14 +236,14 @@ static int s2_loadtxtr(struct f3dex_task *f, uint32_t w0, uint32_t w1, int *earl
     t8 = seg(f, w1);
     if (MUT(522, (w0 & 255) >= 0x70, 0))                     /* the object's length is the command's low byte: 24 or 48 in a game; more runs over the output buffer */
         return hle_decline(t, "S2DEX texture object longer than its buffer");
-    s2_dma_rd(f, S2_TXTR, t8, w0 & 255);
+    s2_dma_rd(f, (S2_TXTR + S2SH), t8, w0 & 255);
     at = (int8_t)hle_dm8(t, S2_TSTATE);
-    v1 = hle_dm8(t, S2_TXTR + 15);
+    v1 = hle_dm8(t, (S2_TXTR + S2SH) + 15);
     if (MUT(523, v1 > 8, 0))                                 /* the loaded-texture word of the object's class: a game's classes are 0 and 8 (the word of 8 ends in the cell of opcode 0x80, which no game sends); further ones store over the microcode's own state (the jump table ...) */
         return hle_decline(t, "S2DEX texture class outside the state words");
-    a3 = s2_ld32(t, S2_TXTR + 20);
-    a1 = s2_ld32(t, S2_TXTR + 16);
-    a0 = s2_ld32(t, S2_FLAGS + v1);
+    a3 = s2_ld32(t, (S2_TXTR + S2SH) + 20);
+    a1 = s2_ld32(t, (S2_TXTR + S2SH) + 16);
+    a0 = s2_ld32(t, (S2_FLAGS + S2SH) + v1);
     a2 = a1 & a3;
     t1 = a0 & a3;
     if (t1 == a1) {                                          /* the bits are loaded already */
@@ -245,24 +251,24 @@ static int s2_loadtxtr(struct f3dex_task *f, uint32_t w0, uint32_t w1, int *earl
         return HLE_OK;
     }
     t1 = (a0 & ~a3) | a2;
-    st32u(t, S2_FLAGS + v1, t1);
-    s2_cells_changed(f, S2_FLAGS + v1, 4);
+    st32u(t, (S2_FLAGS + S2SH) + v1, t1);
+    s2_cells_changed(f, (S2_FLAGS + S2SH) + v1, 4);
     hle_st8(t, S2_TSTATE, (uint8_t)MUT(524, -127, -126));
     s7 = f->s7;
     if (at == -127) {
         hle_st8(t, s7, hle_dm8(t, S2_V29 + 15));
         s7 += 8;
     }
-    a0 = s2_ld16(t, S2_TXTR + 10);
+    a0 = s2_ld16(t, (S2_TXTR + S2SH) + 10);
     hle_st8(t, s7, hle_dm8(t, S2_V29));
     hle_st8(t, s7 + 1, hle_dm8(t, S2_V29 + 1));
-    t8 = seg(f, s2_ld32(t, S2_TXTR + 4));
+    t8 = seg(f, s2_ld32(t, (S2_TXTR + S2SH) + 4));
     hle_st16(t, s7 + 2, (uint16_t)a0);
-    v1 = s2_ld16(t, S2_TXTR + 8);
+    v1 = s2_ld16(t, (S2_TXTR + S2SH) + 8);
     st32u(t, s7 + 4, t8);
-    t0 = (uint32_t)(int32_t)(int8_t)hle_dm8(t, S2_TXTR + 1);
-    a3 = hle_dm8(t, S2_TXTR + 2);
-    a1 = hle_dm8(t, S2_TXTR + 3);
+    t0 = (uint32_t)(int32_t)(int8_t)hle_dm8(t, (S2_TXTR + S2SH) + 1);
+    a3 = hle_dm8(t, (S2_TXTR + S2SH) + 2);
+    a1 = hle_dm8(t, (S2_TXTR + S2SH) + 3);
     a2 = ((a0 + 1) & t0) << 7;
     a3 <<= MUT(525, 16, 15);
     v1 |= a2;
@@ -275,7 +281,7 @@ static int s2_loadtxtr(struct f3dex_task *f, uint32_t w0, uint32_t w1, int *earl
         hle_st8(t, s7 + 16, hle_dm8(t, S2_V29 + 14));
         s7 += 8;
     }
-    at = (int32_t)s2_ld16(t, S2_TXTR + 12);
+    at = (int32_t)s2_ld16(t, (S2_TXTR + S2SH) + 12);
     a1 <<= 24;
     st32u(t, s7 + 16, a1);
     a0 = (a0 << 14) | (uint32_t)at;
@@ -339,8 +345,8 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
         unsigned ii = w0 & 0xff, dst;
         if ((ii & 1) || ii > 8)
             return hle_decline(t, "G_MOVEWORD index outside the table");
-        dst = (hle_dm16(t, S2_MWTAB + ii) + (w0 >> 8)) & 0xfff;
-        if (MUT(529, !((dst >= S2_SEGS && dst + 3 < S2_STACK) || (dst >= S2_FLAGS && dst + 3 < S2_JT_LO)), 0))     /* (a store elsewhere would be over the microcode's own state: the jump table, the display list window ..) */
+        dst = (hle_dm16(t, (S2_MWTAB + S2SH) + ii) + (w0 >> 8)) & 0xfff;
+        if (MUT(529, !((dst >= S2_SEGS && dst + 3 < S2_STACK) || (dst >= (S2_FLAGS + S2SH) && dst + 3 < (S2_JT_LO + S2SH))), 0))     /* (a store elsewhere would be over the microcode's own state: the jump table, the display list window ..) */
             return hle_decline(t, "G_MOVEWORD outside what a game writes");
         st32u(t, dst, w1);
         return HLE_OK;
@@ -348,9 +354,16 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
     case S2K_RENDERMODE: {                                  /* the render mode word w1 selects the other-mode words (0x1e8, 0x1ec) and the two table pointers (0x252, 0x254) */
         unsigned at;
         uint32_t v1;
-        hle_st8(t, S2_RMBYTE, (uint8_t)w1);
-        hle_st16(t, S2_RMBYTE + 2, (uint16_t)(0x230 + (w1 & 8)));
-        hle_st16(t, S2_RMBYTE + 4, (uint16_t)(0x240 + (w0 & 8)));
+        hle_st8(t, (S2_RMBYTE + S2SH), (uint8_t)w1);
+        if (f->s2->v103) {                                  /* 1.03: a 16-byte row of rectangle constants by the low three bits, the tables 16 bytes lower */
+            hle_st16(t, (S2_RMBYTE + S2SH) + 2, (uint16_t)(0x220 + ((w1 << 3) & 112)));
+            hle_st16(t, (S2_RMBYTE + S2SH) + 4, (uint16_t)(0x2a0 + ((w1 << 3) & 8)));
+            hle_st32(t, 0x1dc, s2_ld32(t, MUT(749, 0x210, 0x214) + ((w1 & 24) >> 1)));
+            hle_st32(t, 0x1d8, s2_ld32(t, 0x1f0 + ((w1 & 112) >> 2)));
+            return HLE_OK;
+        }
+        hle_st16(t, (S2_RMBYTE + S2SH) + 2, (uint16_t)(0x230 + (w1 & 8)));
+        hle_st16(t, (S2_RMBYTE + S2SH) + 4, (uint16_t)(0x240 + (w0 & 8)));
         at = (w1 & 24) >> 1;
         v1 = s2_ld32(t, MUT(530, 0x220, 0x224) + at);
         hle_st32(t, 0x1ec, v1);
@@ -382,21 +395,21 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
         return s2_chk(f);
     case S2K_SELDL: {                                       /* a display list call / branch, taken only when the flags selected by w1 change the flags word; the index byte is the one left at 0xd9 by the earlier commands */
         unsigned at = hle_dm8(t, S2_H0 + 1);
-        uint32_t v1 = hle_dm32(t, S2_H0 + 4), v0 = s2_ld32(t, S2_FLAGS + at), a0 = v1 & w1, a2 = v0 & w1;
+        uint32_t v1 = hle_dm32(t, S2_H0 + 4), v0 = s2_ld32(t, (S2_FLAGS + S2SH) + at), a0 = v1 & w1, a2 = v0 & w1;
         hle_st16(t, S2_H0, (uint16_t)w0);
         if (a2 == v1)
             return HLE_OK;
         if (MUT(532, at > 8, 0))                            /* (the flags word of a game's index lies at 0x2a0 .. 0x2a7, as the texture state words; beyond 0x2ab a store is over the jump table) */
             return hle_decline(t, "G_SELECT_DL flags word over the microcode's own state");
-        st32u(t, S2_FLAGS + at, (v0 & ~w1) | a0);
-        s2_cells_changed(f, S2_FLAGS + at, 4);
+        st32u(t, (S2_FLAGS + S2SH) + at, (v0 & ~w1) | a0);
+        s2_cells_changed(f, (S2_FLAGS + S2SH) + at, 4);
         return s2_do_dl(f, w0, hle_dm32(t, S2_H0));
     }
     case S2K_DL:
         return s2_do_dl(f, w0, w1);
     case S2K_MOVEMEM: {                                     /* G_OBJ_MOVEMEM: the byte 1 + 1 bytes from the segment address to the table entry of w0 */
-        unsigned dst = hle_dm16(t, S2_MMTAB + (w0 & 0xfff)), len = (w0 >> 16) & 0xff;
-        if (MUT(533, dst + len >= S2_JT_LO && dst < S2_JT_HI, 0))   /* (not the jump table or the window: the loop works from what it classified) */
+        unsigned dst = hle_dm16(t, (S2_MMTAB + S2SH) + (w0 & 0xfff)), len = (w0 >> 16) & 0xff;
+        if (MUT(533, dst + len >= (S2_JT_LO + S2SH) && dst < (S2_JT_HI + S2SH), 0))   /* (not the jump table or the window: the loop works from what it classified) */
             return hle_decline(t, "G_OBJ_MOVEMEM into the microcode's own state");
         s2_dma_rd(f, dst, seg(f, w1), len);
         return HLE_OK;
@@ -405,8 +418,8 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
         struct s2_ctx cx = { f, s2c_seg, s2c_flush };
         uint32_t s7 = f->s7, s6 = 0;
         s2_ovl(f, 2);
-        s2_dma_rd(f, S2_BGOBJ, seg(f, w1), 39);
-        if (s2dex1_obj_bg1cyc(t->dmem, &s7, &s6, &cx) != S2_DONE)
+        s2_dma_rd(f, (S2_BGOBJ + S2SH), seg(f, w1), 39);
+        if ((f->s2->v103 ? s2dex103_obj_bg1cyc(t->dmem, &s7, &s6, &cx) : s2dex1_obj_bg1cyc(t->dmem, &s7, &s6, &cx)) != S2_DONE)
             return hle_decline(t, "S2DEX BG_1CYC routine");
         f->s7 = s7;
         return HLE_OK;
@@ -414,7 +427,9 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
     case S2K_BGCOPY: {                                      /* the routine is in the resident code (no overlay) */
         struct s2_ctx cx = { f, s2c_seg, s2c_flush };
         uint32_t s7 = f->s7, s6 = 0;
-        s2_dma_rd(f, S2_BGOBJ, seg(f, w1), 39);
+        if (f->s2->v103)
+            return hle_decline(t, "S2DEX 1.03 BG_COPY");
+        s2_dma_rd(f, (S2_BGOBJ + S2SH), seg(f, w1), 39);
         if ((b->bgc107 ? s2dex1_obj_bgcopy(t->dmem, &s7, &s6, &cx) : s2dex1_obj_bgcopy106(t->dmem, &s7, &s6, &cx)) != S2_DONE)
             return hle_decline(t, "S2DEX BG_COPY routine");
         f->s7 = s7;
@@ -423,10 +438,11 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
     case S2K_RECT:
         return s2_rect(f, w1, 1, (int32_t)w0 < 0);
     case S2K_LOADTXTR: {                                    /* the continuation (the table at 0x1f8 by the opcode): the loop head, the sprite code, the rectangle code (the rotated one when the entry is negative) */
-        int32_t c0 = (int16_t)s2_ld16(t, 0x76 + (w0 >> 23));
+        int32_t c0 = (int16_t)s2_ld16(t, f->s2->ldtx_tab + (w0 >> 23));
         unsigned cont = (unsigned)c0 & 0xffc;
         int early;
-        if (cont != b->pc[S2P_nop] && cont != b->pc[S2P_ldtx_rect] && cont != b->pc[S2P_ldtx_spr])
+        int rot103 = b->v103 && cont == 0x910;              /* (1.03: LDTX_RECT_R has an entry of its own instead of a negative cell) */
+        if (cont != b->pc[S2P_nop] && cont != b->pc[S2P_ldtx_rect] && cont != b->pc[S2P_ldtx_spr] && !rot103)
             return hle_decline(t, "S2DEX LOADTXTR continuation");
         if (s2_loadtxtr(f, w0, w1, &early) != HLE_OK)
             return HLE_DECLINE;
@@ -434,7 +450,7 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
             return HLE_OK;
         if (cont == b->pc[S2P_ldtx_spr])
             return s2_sprite(f, w1, 0);
-        return s2_rect(f, w1, 0, c0 < 0);
+        return s2_rect(f, w1, 0, b->v103 ? rot103 : c0 < 0);
     }
     case S2K_LOADUC:
         return s2_loaduc(f, c, w0, w1);

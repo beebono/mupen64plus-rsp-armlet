@@ -1480,3 +1480,18 @@ equal (`test-output/small/cap-ps`); gates, 5400 frames, the four modes: identica
 **The derivation's limits.** The C port held at most 32 references a family (`DERIVE_MAXREFS`; `refs_of` dropped the rest without a word) and excluded records through one 64-bit mask. F3DEX2 has 33 references with the xbus record, and there
 are 66 records: `derive_c_check.sh` showed 6 texts where C lost `l_b_rej_xbus`. Now 64 references and a 256-bit mask (`DERIVE_EXCLUDE`), `DERIVE_TOOL_VERSION` 9. `derive_check.sh` (the leave-one-out of Saikyou Habu Shougi names its
 table address as an expected difference: it failed since deda014, unnoticed), `derive_c_check.sh` (303 texts, 66 leave-one-out, 19 mutants, 1482 pairs: 0 differences) and `armlet-probe-replay --sync` (66 references) pass.
+
+## S2DEX 1.03 (2026-11-29; docs/ucode-s2dex1.md section 9)
+
+Text `3f5807cbfb324617` (GT 64: Championship Edition, City-Tour GP): the S2DEX 1.x mode with a build-dependent address shift (`s2d1_build.sh` and friends), 1.03's `G_OBJ_RENDERMODE`, and `G_BG_1CYC` on the 1.03 layout. The rectangles
+decline (another arithmetic, not ported), as would a sprite or a `G_BG_COPY`, which the two games do not send.
+
+| check | result |
+|---|---|
+| captured tasks (`test-output/s103/cap`), `armlet-native-replay` | GT 64 808 of 878 equal, 70 declined (a rectangle); City-Tour GP 13 of 25 equal, 12 declined; 0 mismatches |
+| gates, 5400 frames, the four modes | GT 64 5187 of 5760 tasks native (both ucodes), City-Tour GP 5115 of 5376: identical, 0 differences |
+| regression of the shared mode, 3600 frames | Yoshi's Story (1.06), Pokemon Puzzle League (1.07): identical in the four modes, 0 differences; Susume! Taisen Puzzle Dama (1.05): identical natively, under the verifier, with `ARMLET_DMEM_POISON` and in the default mode |
+| mutation 749 (the render-mode word table 4 bytes on) | 596 of 878 GT 64 tasks differ |
+
+**Open, older than this change:** Susume with `ARMLET_HLE_POISON=1` (the registers poisoned after a native task) differs from ref at one call (hash and state, call 2013), on the build before this change too. Its one declined task
+(`G_BG_COPY`, run by the JIT) seems to read a register the tasks before it left; the earlier gate of S2DEX 1.05 ran the DMEM poison only. Unpoisoned runs are identical.
