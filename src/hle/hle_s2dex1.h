@@ -6,7 +6,7 @@
  * the RDP commands are assembled in DMEM at the output pointer s7 (0x588 ..) and handed to the FIFO when it is above 0x8a8 (the microcode's flush check after every command), as one chunk, so the wrap
  * of the FIFO is decided per chunk as the microcode does; the end of the task (the outermost G_ENDDL) is the microcode's own code, run by the interpreter after the last chunk (s2_end).
  *
- * Declined (the JIT runs the task): what a game does not write (docs/ucode-s2dex1.md, section 5); in S2DEX 1.03 (section 9) the rectangles, G_OBJ_SPRITE and G_BG_COPY.
+ * Declined (the JIT runs the task): what a game does not write (docs/ucode-s2dex1.md, section 5); in S2DEX 1.03 (section 9) G_OBJ_SPRITE and G_BG_COPY.
  *
  * Copyright (C) 2026 arMLEt contributors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -194,8 +194,9 @@ static int s2_rect(struct f3dex_task *f, uint32_t w1, int fresh, int rot)
     if (fresh)
         s2_dma_rd(f, (S2_SPRITE + S2SH), seg(f, w1), 23);
     if (f->s2->v103)
-        return hle_decline(t, "S2DEX 1.03 rectangle");
-    rc = rot ? s2dex1_obj_rect_r(t->dmem, &s7) : s2dex1_obj_rect(t->dmem, &s7);
+        rc = MUT(754, rot, 1) ? s2dex103_obj_rect_r(t->dmem, &s7) : s2dex103_obj_rect(t->dmem, &s7);
+    else
+        rc = rot ? s2dex1_obj_rect_r(t->dmem, &s7) : s2dex1_obj_rect(t->dmem, &s7);
     if (rc == S2_UNSUPPORTED)
         return hle_decline(t, "S2DEX rectangle");
     if (rc == S2_CLIPPED)
@@ -441,8 +442,8 @@ static int s2_cmd(struct f3dex_task *f, struct hle_cpu *c, unsigned op, uint32_t
         int32_t c0 = (int16_t)s2_ld16(t, f->s2->ldtx_tab + (w0 >> 23));
         unsigned cont = (unsigned)c0 & 0xffc;
         int early;
-        int rot103 = b->v103 && cont == 0x910;              /* (1.03: LDTX_RECT_R has an entry of its own instead of a negative cell) */
-        if (cont != b->pc[S2P_nop] && cont != b->pc[S2P_ldtx_rect] && cont != b->pc[S2P_ldtx_spr] && !rot103)
+        int rot103 = b->v103 && (cont == 0x910 || MUT(753, (int32_t)w0 < 0, 0));  /* (1.03: LDTX_RECT_R has an entry of its own instead of a negative cell; LDTX_RECT's tests the command word, negative by its opcode: rotated too) */
+        if (cont != b->pc[S2P_nop] && cont != b->pc[S2P_ldtx_rect] && cont != b->pc[S2P_ldtx_spr] && !(b->v103 && cont == 0x910))
             return hle_decline(t, "S2DEX LOADTXTR continuation");
         if (s2_loadtxtr(f, w0, w1, &early) != HLE_OK)
             return HLE_DECLINE;

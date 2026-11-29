@@ -154,6 +154,14 @@ no `G_SELECT_DL`); what differs:
 | `G_OBJ_RENDERMODE` | pointers 0x230 + (w1 & 8), 0x240 + (w0 & 8) | pointers 0x220 + ((w1 << 3) & 0x70) (a 16-byte row by the low three bits), 0x2a0 + ((w1 << 3) & 8) |
 | the constant vector v28 | last lane 0xffe0 | last lane 0 (read by no code of either text) |
 
-`G_BG_1CYC` is 1.06's routine on these addresses (`s2dex103_bg.c`). **Not native:** the rectangle (`G_OBJ_RECTANGLE`, `_R`, the LDTX forms): its arithmetic is another (the 16-byte row in place of the 8-byte one, the scaled size through
-another multiply chain, the fraction masked instead of carried; text 0x73c .. 0x980); `G_OBJ_SPRITE` (its own reciprocal and slope code) and `G_BG_COPY`. The two games send no sprite and no `G_BG_COPY`; their rectangles (`LDTX_RECT_R`)
-decline the task.
+`G_BG_1CYC` is 1.06's routine on these addresses (`s2dex103_bg.c`).
+
+The rectangle (`s2dex103_rect.c`: `s2dex2_rect.c` with `S2_L1 == 2`; text 0x714 .. 0x980 of the sprite overlay) is 1.06's but for:
+
+- the first render-mode table is a 16-byte row: mask, y_frac, **an addend of the width** (0 or 3), bias_s
+- the width is `size x 1/scale` as VMUDL VMADM (the reciprocal's refined high half as an unsigned lane), `x 256` plus the addend (VMUDM VMADL VMADN), the low lane **masked like the position**; its fraction is dropped where 1.06
+  carries it into the lower right corner. Every lane is the microcode's clamp, so no scale is declined
+- the rotated form makes a position and joins the plain code: `sat((int(position x 2048 / base scale) & mask) + translation)`, the scale `base scale x 64 x scale`; the bias and the mask are applied again there
+- `LDTX_RECT`'s continuation (0x734) tests the command word where 1.05 tests the table cell: the word is negative by its opcode, so **`LDTX_RECT` is rotated too**; only `G_OBJ_RECTANGLE` (0x03) is plain
+
+**Not native:** `G_OBJ_SPRITE` (its own reciprocal and slope code) and `G_BG_COPY`. The two games send neither.

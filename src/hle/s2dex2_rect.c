@@ -44,6 +44,14 @@ enum {
     SCRATCH = L_SCRATCH,                      /* the word the microcode moves two table halfwords through */
 };
 
+/* S2DEX 1.03 (S2_L1 == 2; docs/ucode-s2dex1.md, section 9): the first table is a 16-byte row (mask, y_frac, an addend of the width, bias_s); the width is the integer of size / scale plus that addend, masked like the
+ * position, and its fraction is dropped; the rotated form makes a position (the integer of position / base scale, masked, plus the translation) and goes through the plain one */
+#if defined(S2_L1) && S2_L1 == 2
+enum { V103 = 1, SUB_XY = 0x1d0, A_BIAS_S = 6, A_ALIGN = 15 };
+#else
+enum { V103 = 0, SUB_XY = 0x1e0, A_BIAS_S = 4, A_ALIGN = 7 };
+#endif
+
 enum { FLIP_S = 0x01, FLIP_T = 0x10 };      /* imageFlags */
 enum { CMD_SYNC_TILE = 0x28, CMD_SET_TILE = 0x35, CMD_TEXRECT = 0x24, SET_TILE_SIZE_W0 = 0x32000000 };
 
@@ -74,23 +82,25 @@ static int rect_impl(uint32_t *dm, unsigned *s7p, int rot)
     unsigned ptr_a = m16(dm, RM_PTR_A), ptr_b = m16(dm, RM_PTR_B);
     /* the render mode: the words G_OBJ_RENDERMODE chose (0x1f8: bias_t = start offset of the texture, trim = taken off the size; 0x1fc: bias_p added to the positions) and the two tables */
     const int bias_t = (int16_t)m16(dm, RM_WORDS), trim = (int16_t)m16(dm, RM_WORDS + 2), bias_p = (int16_t)m16(dm, RM_WORDS + 4);
-    int mask, y_frac, bias_s, sign_flip_start, sign_flip_step;
+    int mask, y_frac, bias_s, wadd, sign_flip_start, sign_flip_step;
     unsigned tile_attr;
     int tl[2], br[2], tl2[2], br2[2], cut[2], first[2], step[2];
     unsigned flags = m8(dm, O_FLAGS);
 
-    if (memcmp(dm + L_CONSTS / 4, k_consts, sizeof k_consts) || ((ptr_a | ptr_b) & 7))
+    if (memcmp(dm + L_CONSTS / 4, k_consts, sizeof k_consts) || (ptr_a & A_ALIGN) || (ptr_b & 7))
         return S2_UNSUPPORTED;
     mask = (int16_t)m16(dm, ptr_a);                         /* position mask: 0xfffc whole pixels, 0xffff the quarter pixels */
     y_frac = (int16_t)m16(dm, ptr_a + 2);                   /* the bits of the cut edge's y that move t (the sub-pixel position) */
-    bias_s = (int16_t)m16(dm, ptr_a + 4);                   /* added to s: half a texel less when filtering */
+    wadd = (int16_t)m16(dm, ptr_a + 4);                     /* (1.03) */
+    bias_s = (int16_t)m16(dm, ptr_a + A_BIAS_S);                   /* added to s: half a texel less when filtering */
     sign_flip_start = (int16_t)m16(dm, ptr_b);              /* the factor of the mirrored first texel and of the mirrored step: +1 / -1, one each way round */
     sign_flip_step = (int16_t)m16(dm, ptr_b + 2);
     tile_attr = m32(dm, ptr_b + 4);                         /* SET_TILE's second word below the tile number: clamp / mask / shift */
 
     for (a = 0; a < 2; a++) {
         const unsigned o = OBJ + 8 * a;
-        const int pos = (int16_t)m16(dm, o), size = (int16_t)m16(dm, o + 4);
+        int pos = (int16_t)m16(dm, o);
+        const int size = (int16_t)m16(dm, o + 4);
         int scale = (int16_t)m16(dm, o + 2);
         unsigned fr = 0;                                    /* the fraction of the top left (rot) */
         int tlv;
@@ -98,30 +108,44 @@ static int rect_impl(uint32_t *dm, unsigned *s7p, int rot)
         const int flip = (flags & (a ? MUT(158, FLIP_T, FLIP_T << 1) : FLIP_S)) != 0;
         int32_t recip;
         const unsigned sz = (uint16_t)sat16(size - MUT(166, trim, 0));              /* the size less the trim, as the unsigned lane value */
-        int64_t scaled;
+        int64_t scaled = 0;
         int32_t width, start;
         int ds;
 
         /* 1. */
         if (rot) {
-            const int16_t bs = (int16_t)m16(dm, 0x1e4 + 2 * a);
+            const int16_t bs = (int16_t)m16(dm, SUB_XY + 4 + 2 * a);
             const int32_t P = pos * MUT(513, 2048, 1024), RR = MUT(515, refined_recip_mac(bs), refined_recip(bs));
             const hle_acc full = hle_mac_32x32(P, RR);
             /* the accumulator's low half is not the product's by then: the VADD and VAND of the translation (sat(X + bias_p) & mask) store their result there */
-            const uint16_t xm = MUT(514, (uint16_t)(sat16((int16_t)m16(dm, 0x1e0 + 2 * a) + bias_p) & mask), 0);
-            tlv = (int16_t)hle_uclamp(hle_wrap48((full & ~(hle_acc)0xffff) + xm + (uint16_t)hle_sclamp(full)));
-            fr = hle_uclamp(hle_mac_32x32_before_h(P, RR));
+            const uint16_t xm = MUT(514, (uint16_t)(sat16((int16_t)m16(dm, SUB_XY + 2 * a) + bias_p) & mask), 0);
+            if (V103) {
+                pos = sat16((int16_t)(hle_sclamp(full) & MUT(750, mask, 0xffff)) + (int16_t)m16(dm, SUB_XY + 2 * a));
+            } else {
+                tlv = (int16_t)hle_uclamp(hle_wrap48((full & ~(hle_acc)0xffff) + xm + (uint16_t)hle_sclamp(full)));
+                fr = hle_uclamp(hle_mac_32x32_before_h(P, RR));
+            }
             scale = hle_sclamp(hle_wrap48((hle_acc)bs * MUT(517, 64, 32) * scale));
-        } else {
-            tlv = (int16_t)(sat16(pos + MUT(151, bias_p, -bias_p)) & MUT(163, mask & 0xffff, 0xffff));
         }
+        if (!rot || V103)
+            tlv = (int16_t)(sat16(pos + MUT(151, bias_p, -bias_p)) & MUT(163, mask & 0xffff, 0xffff));
         recip = MUT(150, refined_recip(scale), (int32_t)hle_rcp32(scale));
-        scaled = ((int64_t)sz * recip) >> 8;                           /* size / scale: 16 fractional bits of 10.2 pixels */
         tl[a] = tlv;
-        if (scaled < 0 || scaled >= 0x80000000ll)
-            return S2_UNSUPPORTED;
-        width = (int32_t)(scaled >> MUT(161, 16, 17));
-        br[a] = sat16(tl[a] + width + MUT(516, fr + (unsigned)(scaled & 0xffff) > 0xffff, 0));
+        if (V103) {                                                    /* VMUDL VMADM [VMADN 0], then x 256 with the addend (VMUDM VMADL VMADN): the lanes as the microcode clamps them, any scale */
+            const uint32_t r = (uint32_t)recip;
+            const hle_acc a1 = (hle_acc)((sz * (r & 0xffff)) >> 16) + (hle_acc)(int16_t)sz * (hle_acc)(r >> 16);
+            const hle_acc a2 = (hle_acc)hle_sclamp(a1) * 256 + (((uint32_t)hle_uclamp(a1) * 256) >> 16) + MUT(751, wadd, 0);
+            (void)fr;
+            (void)scaled;
+            width = (int16_t)(hle_uclamp(a2) & MUT(752, mask, 0xffff));
+            br[a] = sat16(tl[a] + width);
+        } else {
+            scaled = ((int64_t)sz * recip) >> 8;                       /* size / scale: 16 fractional bits of 10.2 pixels */
+            if (scaled < 0 || scaled >= 0x80000000ll)
+                return S2_UNSUPPORTED;
+            width = (int32_t)(scaled >> MUT(161, 16, 17));
+            br[a] = sat16(tl[a] + width + MUT(516, fr + (unsigned)(scaled & 0xffff) > 0xffff, 0));
+        }
         /* 2. the cut at the scissor: tl2, br2 and what was cut off the top left (<= 0) */
         tl2[a] = MUT(164, tl[a] >= ul ? tl[a] : ul, tl[a]);
         br2[a] = MUT(162, br[a] < lr ? br[a] : lr, br[a]);
@@ -198,5 +222,5 @@ static int rect_impl(uint32_t *dm, unsigned *s7p, int rot)
 
 int S2FN(obj_rect)(uint32_t *dm, unsigned *s7p) { return rect_impl(dm, s7p, 0); }
 #ifdef S2_L1
-int s2dex1_obj_rect_r(uint32_t *dm, unsigned *s7p) { return rect_impl(dm, s7p, 1); }
+int S2FN(obj_rect_r)(uint32_t *dm, unsigned *s7p) { return rect_impl(dm, s7p, 1); }
 #endif

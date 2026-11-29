@@ -1483,15 +1483,19 @@ table address as an expected difference: it failed since deda014, unnoticed), `d
 
 ## S2DEX 1.03 (2026-11-29; docs/ucode-s2dex1.md section 9)
 
-Text `3f5807cbfb324617` (GT 64: Championship Edition, City-Tour GP): the S2DEX 1.x mode with a build-dependent address shift (`s2d1_build.sh` and friends), 1.03's `G_OBJ_RENDERMODE`, and `G_BG_1CYC` on the 1.03 layout. The rectangles
-decline (another arithmetic, not ported), as would a sprite or a `G_BG_COPY`, which the two games do not send.
+Text `3f5807cbfb324617` (GT 64: Championship Edition, City-Tour GP): the S2DEX 1.x mode with a build-dependent address shift (`s2d1_build.sh` and friends), 1.03's `G_OBJ_RENDERMODE`, `G_BG_1CYC` on the 1.03 layout and
+1.03's rectangle (`s2dex103_rect.c`). A sprite or a `G_BG_COPY` would decline; the two games send neither.
 
 | check | result |
 |---|---|
-| captured tasks (`test-output/s103/cap`), `armlet-native-replay` | GT 64 808 of 878 equal, 70 declined (a rectangle); City-Tour GP 13 of 25 equal, 12 declined; 0 mismatches |
-| gates, 5400 frames, the four modes | GT 64 5187 of 5760 tasks native (both ucodes), City-Tour GP 5115 of 5376: identical, 0 differences |
-| regression of the shared mode, 3600 frames | Yoshi's Story (1.06), Pokemon Puzzle League (1.07): identical in the four modes, 0 differences; Susume! Taisen Puzzle Dama (1.05): identical natively, under the verifier, with `ARMLET_DMEM_POISON` and in the default mode |
+| captured tasks (`test-output/s103/cap`), `armlet-native-replay` | GT 64 878 of 878 equal to the recorded JIT result, City-Tour GP 25 of 25; 0 declined |
+| perturbed tasks (`tools/hle/fuzz_s2d103.py`: the sprites' positions, scales, sizes and flips, the render-mode bits, the object matrix's translation and base scale, `LDTX_RECT_R` as `LDTX_RECT` or as `G_OBJ_RECTANGLE`; 8 copies of 245 tasks), `--oracle` | 1960 of 1960 equal to the JIT run from the same state, 0 declined. A first set found one: `LDTX_RECT` is rotated in 1.03 (section 9) |
+| gates, 5400 frames, the four modes | GT 64 5311 of 5312 tasks native (both ucodes; the first task of a run is the JIT's), City-Tour GP 5055 of 5056: identical, 0 differences, 0 declined |
+| regression of the shared mode, 3600 frames, the four modes | Yoshi's Story (1.06), Pokemon Puzzle League (1.07): identical, 0 differences; `test_s2dex1` / `test_s2dex2` (20000 random images against the microcode): 0 failures |
 | mutation 749 (the render-mode word table 4 bytes on) | 596 of 878 GT 64 tasks differ |
+| mutations 750 .. 754 (the rotated position's mask, the width's addend, the width's mask, `LDTX_RECT` plain, a plain rectangle rotated), 163 and 166 in the 1.03 unit | perturbed tasks that differ: 34, 17, 42, 71, 113, 43, 123. The captured tasks alone catch only 166 (62 of 878): the games draw with the pixel mask and the addend 0, and send `LDTX_RECT_R` only |
+
+Susume (1.05) was not run again: the 1.x unit of the rectangle is covered by `test_s2dex1` and the two games. Not run on aarch64 or on a device.
 
 **Open, older than this change:** Susume with `ARMLET_HLE_POISON=1` (the registers poisoned after a native task) differs from ref at one call (hash and state, call 2013), on the build before this change too. Its one declined task
 (`G_BG_COPY`, run by the JIT) seems to read a register the tasks before it left; the earlier gate of S2DEX 1.05 ran the DMEM poison only. Unpoisoned runs are identical.
