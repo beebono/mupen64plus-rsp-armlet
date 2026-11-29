@@ -71,6 +71,9 @@ struct fx2_vctx {
     uint16_t pn;                                    /* the perspective normalisation */
     uint16_t ratio;                                 /* the guard-band ratio (G_MW_CLIP) */
     uint16_t sc_s, sc_t;                            /* the G_TEXTURE scales */
+    uint8_t am;                                     /* F3DAM: s, t go through a 2 x 2 matrix (sc_s, sc_t the first row, as signed fractions) and an offset */
+    uint8_t am_fog_rgb;                             /* F3DAM, geometry bit 0x2000: the fog byte goes to r, g and b, the alpha stays */
+    int16_t am_row2[2], am_ofs[2];
     uint16_t c31_3;                                 /* v31[3] = 0x7f00 */
     int16_t tg[3];                                  /* the linear texture generation polynomial (DMEM 0x1d0 ..) */
     int16_t c31_7;                                  /* v31[7] = 0x7fff */

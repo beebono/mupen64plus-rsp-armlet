@@ -47,6 +47,7 @@ struct f3dex2_build {
     uint16_t line3d;                /* L3DEX: G_LINE3D (opcode 08), or 0 */
     uint8_t l3;                     /* L3DEX 2.x (hle_l3dex2.c): G_TRI1 / G_TRI2 / G_QUAD / G_LINE3D draw lines, on the microcode's own handler (f3_cmd_interp); G_VTX has no lighting; G_SETSCISSOR also stores
                                      * the four coordinates at 0x3e0 for the line clipper; G_RDPHALF_2 emits the remembered scissor command in front of the rectangle */
+    uint8_t am;                     /* F3DAM: the texture matrix and offset behind the scales, the fog-to-colour geometry bit 0x2000 (fx2_vctx.am) */
     uint8_t unk_interp;             /* a command whose handler the front-end does not know runs on that handler (f3_cmd_interp) instead of declining the task: S2DEX, whose lean mode keeps all of DMEM but the input buffer */
 };
 

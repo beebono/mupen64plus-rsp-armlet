@@ -275,3 +275,30 @@ Bomberman 64: The Second Attack load S2DEX fifo 2.08 as well).
 **G_MTX as a move.** The G_MTX handler pushes if asked, marks the MVP and the lights stale and falls into G_MOVEMEM's code: destination = table entry + (w0 >> 5), length from the command. Polaris
 SnoCross loads 24 bytes of a projection matrix with it (`da100003`) and uses the offset in other commands, which the guards declined (722 of 1472 tasks). A load (flag 0x02) with any offset and a length up
 to 64 bytes now runs as that move, under G_MOVEMEM's guards; a multiply with either still declines (its operand's tail would be the last multiply's scratch).
+
+## 12. F3DAM fifo 2.05: a texture matrix, fog into the colour (2026-11-29)
+
+Text `3f727d8637366f14` (Hey You, Pikachu!, Pikachuu Genki de Chuu; their other ucode is L3DEX fifo 2.05). F3DEX.NoN 2.05 (`l_b_ex2_205n`: the 2.04 reciprocal in the clipper, F3DZEX constants) with 61 words of its own and
+108 changed operands, most of them one shift: the texture state is 8 bytes longer, so everything from the geometry mode up sits 8 bytes higher. The record is `l_b_am` / `l_lay_am` (`hle_f3dex2_dialects.c`).
+
+| | F3DEX.NoN 2.05 | F3DAM |
+|---|---|---|
+| texture state | 0x1e4 the command word, 0x1e8 / 0x1ea the scales | the same, then 0x1ec / 0x1ee an offset (s, t), 0x1f0 / 0x1f2 a second row |
+| geometry mode | 0x1ec | 0x1f4 |
+| lights | 0x1f8 raw, 0x200 the slots | 0x200, 0x208 |
+| move tables | `G_MOVEMEM` 0x2f0, `G_MOVEWORD` + 10238 | 0x2f8, + 10246 |
+| jump table, vertex table, cull table, clip mask | 0x36e, 0x380, 0x3c2, 0x3cc | 0x376, 0x388, 0x3ca, 0x3d4 |
+| clip masks, overlay descriptors | 0x3f8, 0x410 / 0x418 | 0x400, 0x418 / 0x420 |
+| display list buffer | 0x920 .. 0x9c8 | 0x928 .. 0x9d0 |
+| RDP buffers | toggle 0x208 | toggle 0x218 |
+| reject mask | 0x70b0 | 0x7070 |
+
+**G_VTX.** The geometry mode is read as `word >> 13` (lighting 0x10, fog 8, texture generation 0x20 / 0x40, and bit 0 = geometry bit 0x2000, new). Two differences from the standard pipeline (`fx2_vctx.am`, scalar; the NEON kernels hand
+an F3DAM context to it):
+
+- **s, t**: the two scales and the second row are a 2 x 2 matrix of signed fractions: `s' = sat(VMULF(row1[1], t) + VMACF(s, row1[0])) + offset_s`, `t'` likewise with the second row and `offset_t`, the last add saturating. (The standard code is `s x scale_s >> 16`, unsigned scales.) The texture generation's s, t go through it too.
+- **fog with bit 0x2000**: the fog byte is stored to r, g and b and the alpha stays the vertex's (lighting's). Without fog the bit changes nothing that is kept.
+
+**Triangles.** The cull table is indexed by the geometry byte `& 6`, because bit 0x20 of that byte is the new flag (`tri_consts`). The clipper and the lighting differ only by the shift.
+
+The games' lists of the test window use fog and lighting but set neither the flag nor texture generation; `tools/hle/fuzz_f3dam.py` forces the modes on captured tasks (docs/testing.md "F3DAM").

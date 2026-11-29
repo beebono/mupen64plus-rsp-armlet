@@ -528,7 +528,7 @@ void fx2_vtx_xform(const struct fx2_vctx *c, const struct fx2_vin *in, unsigned 
     unsigned nn = n + (n & 1), nb = (nn + 3) & ~3u, b, i, k;
     const uint32x4_t m16 = vdupq_n_u32(0xffff);
 
-    if (use_scalar()) {
+    if (use_scalar() || c->am) {
         fx2_vtx_xform_scalar(c, in, n, out);
         return;
     }

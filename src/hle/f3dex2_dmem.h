@@ -242,6 +242,7 @@ static inline void f2_ld_lights(const struct hle_task *t, unsigned nlights, stru
 static inline void f2_ld_vctx(const struct hle_task *t, struct fx2_vctx *c)
 {
     unsigned k;
+    c->am = c->am_fog_rgb = 0;
     f2_ld_mtx(t, F2_MVP, &c->mp);
     for (k = 0; k < 4; k++) {
         c->scale[k] = (int16_t)hle_dm16(t, F2_VIEWPORT_SCALE + 2 * k);

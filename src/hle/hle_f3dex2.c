@@ -309,6 +309,14 @@ static int cmd_vtx(struct f3 *f)
 
     f2_ld_vctx(t, &c);
     c.gen204 = f->b->gen204;
+    if (f->b->am) {
+        c.am = 1;
+        c.am_ofs[0] = (int16_t)hle_dm16(t, F2_TEX_SCALE_S + 4);
+        c.am_ofs[1] = (int16_t)hle_dm16(t, F2_TEX_SCALE_S + 6);
+        c.am_row2[0] = (int16_t)hle_dm16(t, F2_TEX_SCALE_S + 8);
+        c.am_row2[1] = (int16_t)hle_dm16(t, F2_TEX_SCALE_S + 10);
+        c.am_fog_rgb = (hle_dm32(t, F2_GEOM) & MUT(741, 0x2000, 0x4000)) != 0;
+    }
     if (MUT(232, c.ratio & 0x8000, 0))                  /* the guard-band ratio multiplies as a signed lane in the microcode; the ratios of the GBI are 1 .. 6 */
         return hle_decline(t, "guard-band ratio out of range");
     if (lit)
@@ -444,7 +452,7 @@ static int tri_consts(struct f3 *f)
 {
     struct hle_task *t = f->t;
     struct fx2_tri_in *in = &f->tin;
-    unsigned ca = F2_CULLTAB + hle_dm8(t, F2_GEOM + 2);
+    unsigned ca = F2_CULLTAB + (hle_dm8(t, F2_GEOM + 2) & (f->b->am ? MUT(742, 6u, 0xffu) : 0xffu));      /* (F3DAM masks the byte: its bit 0x20 is the fog-to-colour flag) */
     if (MUT(224, hle_dm32(t, F2_GEOM) & ~geom_def(f), 0))        /* a bit the build gives no meaning to: bits 8 .. 15 index the culling table (past its 10 bytes into the clipper's scratch, which the front-end does not keep), the low byte goes into the command id, and the rest is data of the code paths nobody tests */
         return hle_decline(t, "geometry mode bits the build does not define");
     if (MUT(233, (hle_dm8(t, F2_TEXTURE + 3) & 0xfd) || (hle_dm8(t, F2_TEXTURE + 2) & 0xc0), 0))   /* the texture on byte is 0 or 2 (the triangle command's id takes it ORed in), the tile byte level << 3 | tile (6 bits) */

@@ -123,6 +123,19 @@ static const struct f3dex2_build l_b_ex2_205n = {
     .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7ac, .tri2 = 0x7a4, .vtx = 0x4e8,
     .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc6c, .culldl = 0xc2c, .branchz = 0xc54, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x70b0, .load_key = 0xe72e59bba43c0541ull };
 HLE_UCODE(l_ex2_1393) = { .id = 0x139348abec82deadull, .name = "F3DEX.NoN 2.05 (Carmageddon 64, Extreme-G XG2, NFL Quarterback Club 2000 / 2001)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_205n, EX2_LD };
+/* F3DAM fifo 2.05 (docs/ucode-f3dex2-dialects.md): F3DEX.NoN 2.05 with the state from the geometry mode up 8 bytes higher */
+static const struct f2_layout l_lay_am = {
+    .mv = 0x00, .p = 0x40, .mvp = 0x80, .persp_norm = 0xdc, .viewport_scale = 0xe0, .viewport_trans = 0xe8, .clip_ratio = 0x186, .const31 = 0x1b0, .const30 = 0x1c0,
+    .fog_mul = 0x1e0, .fog_ofs = 0x1e2, .texture = 0x1e4, .tex_scale_s = 0x1e8, .tex_scale_t = 0x1ea, .geom = 0x1f4, .mvp_valid = 0x1d9, .lights_valid = 0x1dc, .lights_size = 0x1dd,
+    .light_raw = 0x200, .light_base = 0x208, .tg = 0x1d0, .light_scale = 0x1c6, .light_scale_zex = 0x1ce, .vtab = 0x388, .clipmask = 0x3d4, .culltab = 0x3ca, .in = 0x928, .in_end = 0x9d0,
+    .jump_table = 0x376, .mw_max = 14, .geom_def = F2_GEOM_DEF | 0x2000u, .movemem_tab = 0x2f8, .moveword_adj = 10246, .desc_light = 0x418, .desc_clip = 0x420, .clip_planes = 0x180, .clip_masks = 0x400, .out_bytes = 344, .out_toggle = 0x218 };
+static const struct hle_dead_range l_dead_am[] = { { 0x3d2, 0x410 }, { 0x928, 0xfb8 }, { 0xfc8, 0xfcc },
+    { 0x20b, 0x20c }, { 0x20f, 0x210 }, { 0x223, 0x224 }, { 0x227, 0x228 }, { 0x23b, 0x23c }, { 0x23f, 0x240 }, { 0x253, 0x254 }, { 0x257, 0x258 },
+    { 0x26b, 0x26c }, { 0x26f, 0x270 }, { 0x283, 0x284 }, { 0x287, 0x288 }, { 0x29b, 0x29c }, { 0x29f, 0x2a0 }, { 0x2b3, 0x2b4 }, { 0x2b7, 0x2b8 }, { 0x2cb, 0x2cc }, { 0x2cf, 0x2d0 } };
+static const struct f3dex2_build l_b_am = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x80c, .tri2 = 0x804, .vtx = 0x4e8, .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8,
+    .modvtx = 0xcd0, .culldl = 0xc90, .branchz = 0xcb8, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x7070, .am = 1, .lay = &l_lay_am, .load_key = 0x335c2ecc230ff508ull };
+HLE_UCODE(l_am_3f72) = { .id = 0x3f727d8637366f14ull, .name = "F3DAM fifo 2.05 (Hey You, Pikachu!)", .fam = &f3dex2_fam, .fam_data = &l_b_am, .ring_off = 0xfe8, .dead = l_dead_am, .n_dead = sizeof(l_dead_am) / sizeof(l_dead_am[0]) };
 static const struct f3dex2_build l_b_ex2_205 = {
     .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x7ac, .tri2 = 0x7a4, .vtx = 0x4e8,
     .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc6c, .culldl = 0xc2c, .branchz = 0xc54, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x7070, .load_key = 0x9a8102d791623c41ull };

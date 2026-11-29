@@ -1370,7 +1370,10 @@ Texts `e7ddbc252cbd665b`, `bd62f4898c0cb18a`, `967bd40d505cb9cc`, front-end `hle
 T3D's record needs `HLE_F_XBUS_OK`: its start-up sets XBUS, so every task after the first starts with it (without the flag half of Dark Rift's tasks were "not eligible"). The gates of the three T3DUX games ran on the build before that flag and before the
 replaced mutants below; the captured tasks were replayed again with the final build.
 
-Time (desktop, `--bench 200`): a Last Legion task 111 us against 483 us on the JIT, a Dark Rift task 175 us against 628 us. Not measured on a device.
+rgdsplus (2026-11-29, the rg35xxsp-toolchain bundle of arMLEt `8c97074`, from boot, `ARMLET_HLE_VERIFY=1`): Toukon Road 5400 f 10559 tasks compared, Toukon Road 2 1800 f 3647, Last Legion UX 2815, Dark Rift 3391, and of the round before
+Susume! Taisen Puzzle Dama 1791, Super Bowling (USA) 895, Tamagotchi 575: 0 differences in all seven.
+
+Time (desktop, `--bench 200`): a Last Legion task 111 us against 483 us on the JIT, a Dark Rift task 175 us against 628 us. Not timed on a device.
 
 Mutations (`tools/hle/mutcheck_t3dux.sh` with the five capture directories; `FUZZ=` the perturbed tasks):
 
@@ -1398,3 +1401,28 @@ Mutations (`tools/hle/mutcheck_t3dux.sh` with the five capture directories; `FUZ
 | 739 | T3D: y not masked in the command | perturbed tasks only (226) |
 
 Two mutants of the first run were equivalent and were replaced (727, 736: a 16-bit saturation is zero only for zero).
+
+## F3DAM fifo 2.05 (2026-11-29; docs/ucode-f3dex2-dialects.md section 12)
+
+Text `3f727d8637366f14`, a record of the F3DEX2 front-end (`l_b_am`, `l_lay_am`) with `fx2_vctx.am` in the scalar vertex pipeline (the NEON kernels hand an F3DAM context to it).
+
+| check | result |
+|---|---|
+| captured task starts (`ARMLET_GFX=jit` + `ARMLET_HLE_CAPTURE`, every 4th task of 5400 frames; `test-output/f3dam/cap`), `armlet-native-replay` | Hey You, Pikachu! 1342, Pikachuu Genki de Chuu 1347: 2689 of 2689 equal, 0 declined; aarch64 under qemu 336 of 336 (every 8th) |
+| forced modes (`tools/hle/fuzz_f3dam.py`: every `G_GEOMETRYMODE` of 76 tasks sets 0x2000, fog + 0x2000, lighting + texture generation, all of them; `0m` / `12000m` also plant a texture offset and second row in the data image), `--oracle` | 456 of 456 equal to the JIT run from the same state |
+| `tools/rsp2c/fuzz_snaps.py` (any byte of any row) | 47 equal, 295 declined (commands and indices no game sends), 0 mismatches |
+| equivalence gates, desktop, 7200 frames, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, the poison run and `armlet` (the default) | both games: hash stream, state, 6 screenshots, audio identical; 7103 of 7104 tasks native, 0 differences, 0 declined (poison and default on the build before the 0x2000 bit was let through; native and verify again on the final one) |
+| regression, final build, `armlet-hle` and the verifier | Extreme-G XG2 (the F3DEX.NoN 2.05 the record comes from) 1727 tasks, Paper Mario 3519: identical, 0 differences |
+| `derive_check.sh`, `derive_c_check.sh`, `derive_refs_gen.py --check` | pass: F3DAM is not a derivation reference (`derive_f2.py` skips a build with `am`; as one, its clip mask address 0x400 was taken for other builds' constant 0x400) |
+
+The games' lists use fog and lighting, never bit 0x2000 or texture generation, and leave the offset 0: those paths are covered by the forced modes only. Not run on a device.
+
+Mutations (`tools/hle/mutcheck_f3dam.sh test-output/f3dam/cap/hyp` with `FUZZ=` the forced tasks): all five are caught by the forced tasks only.
+
+| N | error | caught in (of 456 forced) |
+|---|---|---|
+| 740 | t takes the s offset | 136 |
+| 741 | the fog-to-colour flag read from bit 0x4000 | 204 |
+| 742 | cull byte not masked | 204 |
+| 743 | fog byte to alpha instead of blue | 204 |
+| 744 | no s offset | 136 |

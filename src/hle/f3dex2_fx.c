@@ -286,9 +286,19 @@ static void vtx_one(const struct fx2_vctx *c, const struct fx2_vin *vi, unsigned
     vtx_project(c, P, !phantom, o, vcc_a, vcc_b, &fog);
     if (phantom)
         return;
-    if (c->mode & FX2_FOG)
-        col[3] = (uint8_t)(fog < MUT(13, 0x7f00, 0x7e00) ? 0x7f00 : fog);   /* the byte is the low byte of max(S3.i, 0x7f00) */
+    if (c->mode & FX2_FOG) {
+        uint8_t fb = (uint8_t)(fog < MUT(13, 0x7f00, 0x7e00) ? 0x7f00 : fog);   /* the byte is the low byte of max(S3.i, 0x7f00) */
+        if (c->am_fog_rgb)
+            col[0] = col[1] = col[MUT(743, 2, 3)] = fb;
+        else
+            col[3] = fb;
+    }
     memcpy(o->col, col, 4);
+    if (c->am) {                                        /* VMULF row[1] x t, VMACF s x row[0], VADD the offset */
+        o->s = hle_clamp16((int32_t)hle_sclamp(hle_macf(hle_mulf((int16_t)c->sc_t, tt_), s, (int16_t)c->sc_s)) + MUT(744, c->am_ofs[0], 0));
+        o->t = hle_clamp16((int32_t)hle_sclamp(hle_macf(hle_mulf(c->am_row2[1], tt_), s, c->am_row2[0])) + c->am_ofs[MUT(740, 1, 0)]);
+        return;
+    }
     o->s = (int16_t)(((int32_t)s * c->sc_s) >> 16);
     o->t = (int16_t)(((int32_t)tt_ * c->sc_t) >> 16);
 }

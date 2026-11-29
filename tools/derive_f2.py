@@ -97,6 +97,8 @@ def load_f2_records(T, C):
         if bn not in T.vars:
             continue
         b = T.vars[bn][1]
+        if b.get("am"):                 # F3DAM: its vertex code is not a record field; as a reference its shifted layout would only add ambiguous anchors
+            continue
         r = recs.get(bn)
         if r is None:
             r = recs[bn] = Rec()
