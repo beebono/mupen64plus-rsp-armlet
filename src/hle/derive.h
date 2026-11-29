@@ -20,11 +20,11 @@ extern "C" {
 #endif
 
 /* bump when the derivation's decisions change (the cache is keyed with it) */
-#define DERIVE_TOOL_VERSION 8
+#define DERIVE_TOOL_VERSION 9
 
 enum { DERIVE_NONE = 0, DERIVE_NEAR = 1, DERIVE_EXACT = 2 };
 enum { DERIVE_F3DEX2 = 0, DERIVE_F3DEX1 = 1, DERIVE_F3D = 2, DERIVE_AUTO = -1 };
-enum { DERIVE_MAXREFS = 32 };
+enum { DERIVE_MAXREFS = 64 };             /* references of one family at most (F3DEX2 has 33) */
 
 struct derive_in {
     const uint32_t *text;           /* 1024 words: the 4 KiB at OSTask.ucode, as numbers (the big-endian words of the dump files) */
@@ -33,7 +33,8 @@ struct derive_in {
     const uint8_t *ext;             /* the RDRAM behind the text: ext[0] is the byte at text + 0x1000 (the overlays of the lighting / S2DEX); NULL: none */
     size_t ext_len;
     int family;                     /* DERIVE_AUTO or a family: compute only that one */
-    uint64_t exclude_recs;          /* bit r: the record r of derive_recs is not a reference (leave-one-out validation); 0 for production */
+    uint64_t exclude_recs[4];       /* bit r (DERIVE_EXCLUDE): the record r of derive_recs is not a reference (leave-one-out validation); 0 for production */
+#define DERIVE_EXCLUDE(in, r) ((in)->exclude_recs[((r) >> 6) & 3] |= 1ull << ((r) & 63))
     int full;                       /* nonzero: always compute every family (the test); else the F3DEX2 family alone when it explains the text well (>= 0.95 aligned) */
 };
 

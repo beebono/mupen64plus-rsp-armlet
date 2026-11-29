@@ -981,7 +981,7 @@ static void first_sight(struct armlet_ctx *c, struct pair *p, const struct armle
                 unsigned r;
                 for (r = 0; r < derive_n_recs; r++)
                     if (derive_recs[r].load_key == lk)
-                        in.exclude_recs |= 1ull << r;
+                        DERIVE_EXCLUDE(&in, r);
             }
             t0 = now_ns();
             if (derive_run(&in, &p->dr)) {
@@ -1103,7 +1103,7 @@ static void first_sight(struct armlet_ctx *c, struct pair *p, const struct armle
                 unsigned r;
                 for (r = 0; r < derive_n_recs; r++)
                     if (derive_recs[r].load_key == lk)
-                        in.exclude_recs |= 1ull << r;
+                        DERIVE_EXCLUDE(&in, r);
             }
             t0 = now_ns();
             if (derive_run(&in, &p->dr)) {

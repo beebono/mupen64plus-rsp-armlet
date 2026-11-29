@@ -1462,3 +1462,21 @@ list after 3749 commands): the decline hid it by ending the task early. **Its re
 rgdsplus, F3DAM (the rg35xxsp-toolchain bundle of arMLEt `bebd303`, 2400 f from boot, `ARMLET_HLE_VERIFY=1`): Hey You, Pikachu! and Pikachuu Genki de Chuu 4799 tasks compared each, 0 differences.
 
 `tools/hle/mutcheck_1128b.sh` (the round of S2DEX 1.05 .. F3DEX.Rej 2.08 above), run end to end for the first time: 711 .. 713 caught in 354 tasks each, 714 .. 716 in 146, 717 in 32.
+
+## F3DEX xbus 2.08, the xbus ring's last bytes, F3DLP.Rej 0.96, the derivation's limits (2026-11-29)
+
+**F3DEX xbus 2.08 `a9864f29d85ed52c`** (`l_b_ex2_208_xbus`, `hle_rej.c`): the derivation's EXACT record against the F3DEX.NoN xbus 2.08 text Excitebike 64 loads, with the w lane in the reject mask. Nine titles of the retail sweep ran it
+through the probe and the latch only; registered, it runs from the first task. Gates, 3600 frames, the four modes: Ms. Pac-Man Maze Madness 3455 of 3456 native, South Park Rally 2047 of 2048, NBA Live 2000 2686 of 2688,
+WCW Mayhem 1790 of 1792, WWF No Mercy 2815 of 2816: identical, 0 differences.
+
+**The xbus ring's last 8 bytes.** WWF No Mercy's first run showed 280 tasks with DMEM differences, in the registered F3DLX.Rej xbus 2.08 (`8b0a`), not in the new record: 0xfb8 .. 0xfc0, zero natively. The ring's last command may start
+at `ring_end` (0xf10) and the triangle code's scratch behind a command reaches 0xb0 bytes, so the dead range of the two xbus records ends at 0xfc0 now, not at 0xfb8 (the fifo layout's). No game's output was affected (the RDP stream was equal);
+Excitebike 64, the only title of that text until now, never had a command at the ring's last position in the gates. After: No Mercy 2879 tasks compared, 0 differences; Excitebike 64 1599, 0; the poison runs identical.
+
+**F3DLP.Rej 0.96 `ea304c1cff2e657e`** (`l_b_lprej096`, `rej1_lay_096`; Jikkyou J.League Perfect Striker): 1.21's vertex and triangle code. Against 1.21: a segment mask word at 0xb8 and the class-0 jump table 4 bytes higher, no `G_LOAD_UCODE`
+and no `G_BRANCH_Z` (the class-2 table ends where 1.21's does), the handlers 0x44 .. 0x5c higher, a second triangle entry (0x218: bytes of w1 into w0, then the two-triangle code) that no table cell leads to. 448 of 448 captured tasks
+equal (`test-output/small/cap-ps`); gates, 5400 frames, the four modes: identical, 5311 of 5312 native, 0 differences.
+
+**The derivation's limits.** The C port held at most 32 references a family (`DERIVE_MAXREFS`; `refs_of` dropped the rest without a word) and excluded records through one 64-bit mask. F3DEX2 has 33 references with the xbus record, and there
+are 66 records: `derive_c_check.sh` showed 6 texts where C lost `l_b_rej_xbus`. Now 64 references and a 256-bit mask (`DERIVE_EXCLUDE`), `DERIVE_TOOL_VERSION` 9. `derive_check.sh` (the leave-one-out of Saikyou Habu Shougi names its
+table address as an expected difference: it failed since deda014, unnoticed), `derive_c_check.sh` (303 texts, 66 leave-one-out, 19 mutants, 1482 pairs: 0 differences) and `armlet-probe-replay --sync` (66 references) pass.

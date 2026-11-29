@@ -50,7 +50,7 @@ static int cmp_ext(const void *a, const void *b)
 int main(int argc, char **argv)
 {
     int family = DERIVE_AUTO, full = 0, timing = 0, i;
-    uint64_t excl = 0;
+    uint64_t excl[4] = { 0, 0, 0, 0 };
     double total = 0;
     int n = 0;
 
@@ -63,7 +63,7 @@ int main(int argc, char **argv)
             const char *nm = argv[++i];
             for (r = 0; r < derive_n_recs; r++)
                 if (!strcmp(derive_recs[r].name, nm))
-                    excl |= 1ull << r;
+                    excl[(r >> 6) & 3] |= 1ull << (r & 63);
         } else if (!strcmp(argv[i], "--full"))
             full = 1;
         else if (!strcmp(argv[i], "--time"))
@@ -105,7 +105,7 @@ int main(int argc, char **argv)
             in.ext = e;
             in.ext_len = ne;
             in.family = family;
-            in.exclude_recs = excl;
+            memcpy(in.exclude_recs, excl, sizeof(excl));
             in.full = full;
             stem = strrchr(argv[i], '/');
             stem = stem ? stem + 1 : argv[i];

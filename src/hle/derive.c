@@ -1487,7 +1487,7 @@ static int refs_of(const struct derive_in *in, int fam, int *list)
     int n = 0;
     for (r = 0; r < derive_n_refs; r++) {
         const struct derive_rec *rec = &derive_recs[derive_refs[r].rec];
-        if (rec->fam != fam || (in->exclude_recs >> derive_refs[r].rec & 1))
+        if (rec->fam != fam || (in->exclude_recs[(derive_refs[r].rec >> 6) & 3] >> (derive_refs[r].rec & 63) & 1))
             continue;
         if (n < DERIVE_MAXREFS)
             list[n++] = (int)r;
