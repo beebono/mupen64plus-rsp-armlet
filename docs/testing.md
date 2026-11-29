@@ -1444,8 +1444,17 @@ L3DEX 1.23 `f7e9` (`l_b_l3_123`: the first 4 KiB differ from Hamster Monogatari'
 | mutations (captured tasks of Habu Shougi / Flying Dragon EU, `test-output/small`) | 745: 82 mismatches + 43 declines of 125; 746: 967 declines of 1500 |
 | `--bench` of two Habu Shougi tasks | 610 / 675 us against 2281 / 2799 us on the JIT |
 
-**Still declined: a triangle on the partner slot of an odd G_VTX** (`f3d.c`, "triangle with the partner slot of an odd G_VTX"): 900 of Gretzky (USA)'s 1664 tasks and 4064 of 4928 of Doraemon: Nobita to 3tsu no Seireiseki's. The pair store
-of an odd count writes the flags of a vertex computed from stale input into the next slot; the front-end does not keep the input buffer, so it cannot know them.
+**The partner slot of an odd G_VTX: the decline is gone.** `f3d.c` declined a triangle (or a `G_CULLDL`) over the slot behind an odd-count `G_VTX`, on the belief that the pair store writes the flags of a vertex computed from stale
+input there. It does not: for an odd count the loop leaves at `blez t1` before any store of the second vertex (SM64 0x6f4; the same code in the 2.0H text), as docs/ucode-f3d.md 6.6 already said. The decline came from one perturbed
+task of the fuzzing round (`f3dex2-204/fzfix/sm64_N/...-5.f70.snap`). That task still differs from the JIT with its three partner-slot triangles replaced by no-ops, in the same way (the JIT runs to its poll limit, the front-end ends the
+list after 3749 commands): the decline hid it by ending the task early. **Its real cause is not found** (a perturbed list, not a game's); it is the one mismatch of the 148 once-differing F3D files now.
+
+| check | result |
+|---|---|
+| captured tasks (`test-output/small/cap-dora`, `cap-wg`), `armlet-native-replay` | Doraemon: Nobita to 3tsu no Seireiseki 1248 of 1248 equal, Gretzky (USA) 420 of 420; before: 4064 of 4928 and 900 of 1664 tasks declined in 5400 frames |
+| gates, 5400 frames, the four modes | Doraemon 4927 of 4928 native, Gretzky (USA) 1663 of 1664: identical, 0 differences |
+| regression, 3600 frames, the four modes | Super Mario 64, Wave Race 64 (Europe), GoldenEye 007: identical, 0 differences |
+| the old perturbed sets (`fzfix/sm64`, `pw2_Q`, `wr2_Q`), `--oracle` | 0 mismatches; 3 + 0 + 1 more tasks equal than with the decline |
 
 **Looked at, nothing to do.** Starshot `4ecf` (registered since 25916ce: 3071 of 3072 native), Top Gear Rally 2 (USA) (3600 frames run on the registered F3DEX fifo 2.04 `6635` alone; `9804` does not appear), Gretzky (Europe)
 (the registered F3DEX 1.21 `9522`).

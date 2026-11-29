@@ -75,7 +75,6 @@ struct f3d_task {
     struct f3d_vtx vb[32];              /* the vertex records G_VTX made (DMEM has them too), valid per slot in vb_ok */
     const char *bad;                    /* a reason to decline found where the function could not return one (checked at the head of the loop) */
     uint32_t vb_ok;
-    uint32_t phantom;                   /* slots the microcode's pair store overwrote with the flags of a vertex it computed from stale input (the partner of an odd count): their flags are not the record's */
     unsigned lastblk;                   /* the length of the last command block in the output buffer (Sprite2D: the microcode's last flush DMA) */
     int s6ok;                           /* Sprite2D: a class-0 command has set s6, the uSprite pointer, in this task */
 };
@@ -418,9 +417,7 @@ static int cmd_vtx(struct f3d_task *f, uint32_t w0, uint32_t w1)
         if (hle_vtx_kinds(t, fo, wn))
             return HLE_DECLINE;
     }
-    f->phantom &= ~(((n < 32 ? (1u << n) : 0u) - 1u) << a2);
-    if ((n & 1) && a2 + n < nslots && lay->flags_variant == F3D_FLAGS_SM64)    /* (Pilotwings' flag word is the second vertex's alone) */
-        f->phantom |= 1u << (a2 + n);
+    /* (an odd count: the pair's second vertex is computed and nothing of it is stored; the slot behind the loaded ones keeps its record) */
     for (i = 0; i < n; i++) {
         unsigned a = lay->vtx_base + F3D_VSTRIDE * (a2 + i);
         f3d_store_vtx(&out[i], t->dmem, a);
@@ -449,8 +446,6 @@ static int cmd_tri3(struct f3d_task *f, const unsigned idx[3], unsigned flag)
             return hle_decline(t, "G_TRI1: vertex pointer outside the buffer");
         {
             unsigned slot = (a - lay->vtx_base) / F3D_VSTRIDE;
-            if (MUT(242, f->phantom >> slot & 1, 0))
-                return hle_decline(t, "triangle with the partner slot of an odd G_VTX");
             if (!(f->vb_ok >> slot & 1)) {
                 f3d_load_vtx(&f->vb[slot], t->dmem, a);
                 f->vb_ok |= 1u << slot;
@@ -1099,8 +1094,6 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
             uint32_t v = b->culldl_mask;
             if (w1 <= a || (w1 - a) % 40)
                 return hle_decline(t, "G_CULLDL range unusual");
-            if (MUT(242, a % 40 == 0 && w1 / 40 < 32 && (f.phantom & (((1u << (w1 / 40)) - 1u) & ~((1u << (a / 40)) - 1u))), 0))
-                return hle_decline(t, "G_CULLDL over the partner slot of an odd G_VTX");
             do {
                 v &= hle_dm16(t, L->vtx_base + 36 + a);
                 a += 40;

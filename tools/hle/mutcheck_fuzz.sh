@@ -9,7 +9,7 @@
 R=$(cd "$(dirname "$0")/../.." && pwd)
 [ -r "$FILES" ] || { echo "usage: FILES=list.txt [SYNTH=...] $0" >&2; exit 2; }
 fail=0
-for n in ${MUTS:-94 217 218 219 221 222 223 224 225 226 227 228 229 230 231 232 233 235 236 237 238 239 242 243 244 245 246}; do
+for n in ${MUTS:-94 217 218 219 221 222 223 224 225 226 227 228 229 230 231 232 233 235 236 237 238 239 243 244 245 246}; do
     "$R/scripts/build.sh" native --tools --hmut=$n > /dev/null 2>&1 || { echo "mutation $n: build failed"; fail=1; continue; }
     bin="$R/out/native-tools-hmut$n/armlet-native-replay"
     bad=$(REPLAY_ARGS="--oracle" xargs -a "$FILES" -P 6 -n 40 "$R/tools/rsp2c/replay_each.sh" "$bin" 2>&1 | grep -c '^MISMATCH')
