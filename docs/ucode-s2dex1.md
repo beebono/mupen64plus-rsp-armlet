@@ -133,6 +133,10 @@ always done in the emulation, so a wait ends at its first read and the two are t
 Nothing a game sends. The kernels decline what the 2.x forms decline (domain of the vector part: a scale of 0 or negative that makes a width negative, a case where the background loop would not end, constants other than the standard ones, a table pointer that is not 8-aligned), the front-end the situations of section 5. `G_OBJ_RECTANGLE_R`
 and the sprites with a base scale of 0 or negative reciprocal are inside the tested domain (negative base scales included).
 
+**VCO across tasks.** `G_BG_COPY` (0x990) starts with a `VSUB` that takes the carry flags as the command before left them, or the task before when it is a task's first vector operation. Every handler leaves VCO clear, so the kernels
+compute with a clear one. A declined task runs on the JIT from the state the native tasks before it left, so the records carry `HLE_F_VCO_CLEAR`: VCO is cleared at the end of a native task, and verify reports a JIT run that ends with it set.
+Susume! Taisen Puzzle Dama has the case: one background with a frame position outside the kernel's domain (x -3431, y 6004), declined.
+
 ## 8. Why the loose tier did not take `190d`
 
 (docs/ucode-coverage.md: "not investigated why the arm does not take it".) `tools/derive_build.py derive` on the 1.07 text: family `f3dex2` (S2DEX 2.x's references explain the rectangle and background code, 1166 of 1944 words aligned: the arm's floor of half is met), primary reference `l_b_s2_kirby`, 291 unexplained words, and the record's layout

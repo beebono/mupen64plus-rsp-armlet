@@ -1497,5 +1497,7 @@ Text `3f5807cbfb324617` (GT 64: Championship Edition, City-Tour GP): the S2DEX 1
 
 Susume (1.05) was not run again: the 1.x unit of the rectangle is covered by `test_s2dex1` and the two games. Not run on aarch64 or on a device.
 
-**Open, older than this change:** Susume with `ARMLET_HLE_POISON=1` (the registers poisoned after a native task) differs from ref at one call (hash and state, call 2013), on the build before this change too. Its one declined task
-(`G_BG_COPY`, run by the JIT) seems to read a register the tasks before it left; the earlier gate of S2DEX 1.05 ran the DMEM poison only. Unpoisoned runs are identical.
+**Susume's register poison (fixed after this change).** Susume with `ARMLET_HLE_POISON=1` differed from ref at one call (hash and state, call 2013). Poisoning one group at a time (`HLE_POISON_SEL`) left only VCO: the task is the
+game's one decline (a `G_BG_COPY` with a frame position outside the kernel's domain), run by the JIT from the state the native task before it left, and the routine's first `VSUB` takes VCO from there. The S2DEX 1.x records now carry
+`HLE_F_VCO_CLEAR` (docs/ucode-s2dex1.md, section 7). Desktop, 3600 frames: Susume `ref` against native, verify, `ARMLET_HLE_POISON=1` and the DMEM poison identical (3198 of 3200 native, 3198 compared, 0 differences); Yoshi's Story,
+Pokemon Puzzle League, GT 64, City-Tour GP and Bangaioh verify and `ARMLET_HLE_POISON=1` identical, no JIT run ending with VCO set. Mutation 755 (no clearing): Susume's poison run differs at call 2013 again.

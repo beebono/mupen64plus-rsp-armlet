@@ -30,7 +30,7 @@ outermost end of the list back to the interpreter (the exit code). A command, an
 ("not eligible"); the commit now keeps the bytes of every XBUS list when `DPC_END` is written and replays the lists, consecutive ones as one, with the bytes put back into DMEM for the video plugin's
 read (`hle_core.c`, `replay`). The XBUS lists of Mischief Makers, Glover, Excitebike would need the same. `HLE_F_REGS_LIVE` with `live_sregs`: the next task of Jet Force Gemini and of Indiana Jones reads
 some scalar registers the previous one leaves (`ARMLET_HLE_POISON=1` changes the hash stream of Jet Force Gemini from the tenth call and of Indiana Jones from the 222nd), so verify and the harness compare
-those too and the poison leaves them alone; the vector unit is never live. `rdp_defer.c` treats a banner-less ucode with a task-level handler as known in `GfxMode = hle`, so the RDP lists of Indiana
+those too and the poison leaves them alone; of the vector unit only VCO can be live (`HLE_F_VCO_CLEAR`, S2DEX 1.x). `rdp_defer.c` treats a banner-less ucode with a task-level handler as known in `GfxMode = hle`, so the RDP lists of Indiana
 Jones are coalesced. `hle_task.c` captures and poisons tasks of registered banner-less ucodes. The harness has `--oracle` (a JIT run from the same state is the oracle, instead of the recorded result:
 for perturbed and synthetic snapshots) and `armlet_hle_harness_jit`.
 

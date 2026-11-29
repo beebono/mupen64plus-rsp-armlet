@@ -4,7 +4,7 @@
  * A graphics task is run as a whole by C code that works on the RSP's real memories (DMEM image, IMEM, RDRAM), with the microcode's own memory layout, instead of by the
  * JIT. What the CPU and the RDP can observe afterwards must be what the microcode would have left: DMEM and IMEM (except the ranges a family's table declares dead),
  * the RDRAM the microcode writes, the RDP lists it submits, the SP and DPC registers, MI_INTR. The vector unit, the scalar registers and the accumulator are not part
- * of it: the next task reloads them. Anything a task does that the path does not implement makes the whole task decline: nothing is changed, and the JIT runs the task.
+ * of it: the next task reloads them (the exceptions are flags of a build: HLE_F_REGS_LIVE, HLE_F_VCO_CLEAR). Anything a task does that the path does not implement makes the whole task decline: nothing is changed, and the JIT runs the task.
  *
  * Layers: a family (F3D, F3DEX, F3DEX2 ...) is a front-end, `struct hle_family`: it runs the task. A build of a microcode is DATA, `struct hle_ucode`, registered
  * with HLE_UCODE() and found by the ucode id (gfx_ucode.c). The shared library (hle_fx.h and the hle_*.c files) holds what is the same across families.
@@ -62,8 +62,10 @@ enum {
     HLE_F_ZEX = 1u << 1,            /* F3DZEX (OoT / MM) differences */
     HLE_F_LEGACY_TRI = 1u << 2,     /* the two-level dispatch families */
     HLE_F_XBUS_OK = 1u << 3,        /* a task may start with DPC_STATUS.XBUS set (the build's lists go through a DMEM ring; the commit replays the list bytes it recorded) */
-    HLE_F_REGS_LIVE = 1u << 4       /* the next task reads some of the scalar registers this one leaves (hle_ucode.live_sregs; ARMLET_HLE_POISON=1 changes the results of Jet Force Gemini and Indiana Jones
-                                       if they are poisoned): verify compares those with the JIT's, the poison leaves them alone. The vector unit is never live. */
+    HLE_F_REGS_LIVE = 1u << 4,      /* the next task reads some of the scalar registers this one leaves (hle_ucode.live_sregs; ARMLET_HLE_POISON=1 changes the results of Jet Force Gemini and Indiana Jones
+                                       if they are poisoned): verify compares those with the JIT's, the poison leaves them alone. Of the vector unit only VCO can be live (below). */
+    HLE_F_VCO_CLEAR = 1u << 5       /* a task consumes VCO before setting it (S2DEX 1.x: the first VSUB of G_BG_COPY) and every task leaves it clear: the native path clears it at the end of a task
+                                       (a task the JIT runs after a decline starts from it), verify reports a JIT run that leaves it set */
 };
 
 /* A DMEM range declared dead at the end of a task (scratch / leftovers). Each entry cites how it was established; see docs/design.md "DMEM masks". The verify compare,

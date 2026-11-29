@@ -5,6 +5,7 @@
 #           the other armlet builds use the config default, or ARMLET_RDP_COALESCE when the caller's environment has it (desk.sh))
 #     KIND  e2e  (RSP hash stream, screenshots at 6 frames up to LAST, AI audio dump; stops after frame LAST)
 #           (EQUIV_TMO=<s> the run's time limit, default LAST / 40 + 60; slow runs such as ARMLET_HLE_VERIFY=1; EQUIV_RDRAM=1 adds a hash of all RDRAM to the per-call RSPT_STATE stream, EQUIV_THREADS=<n> sets FOIR_THREADS, default 3)
+#           (BUILD+EQUIV_EMUMODE=<0|1|2> picks the core: pure interpreter, cached interpreter, dynarec (the default); BUILD+EQUIV_ARGS=<more emulator arguments>)
 #           time (stops at the first RSP call after frame LAST's screenshot; the shim logs RSP ms and CPU ms there)
 # KEEP_SHOTS=1 keeps the screenshots (frame_*.ppm) of the runs instead of only their md5.
 # Needs: X (work dir: plug/ out/ cfg/ runs.txt), MUPEN (emulator command incl. core options), ROMDIR. Optional: VIDARGS, WRAP (a command
@@ -32,7 +33,7 @@ equiv_run() {
     if [ -s "$X/masks.txt" ]; then RSPT_MASKS=$(cat "$X/masks.txt"); export RSPT_MASKS; else unset RSPT_MASKS; fi
     unset ARMLET_GFX RSPT_HASH RSPT_STATE RSPT_MARK ADUMP_FILE ARMLET_NATIVE ARMLET_NATIVE_ROUTINES ARMLET_NATIVE_ABORT ARMLET_NATIVE_STATS \
           ARMLET_NATIVE_POISON ARMLET_NATIVE_CAPTURE ARMLET_NATIVE_CAPTURE_MAX ARMLET_NATIVE_CAPTURE_EVERY \
-          ARMLET_PROBE ARMLET_PROBE_LATCH ARMLET_PROBE_FORCE ARMLET_PROBE_FORCE_SELF ARMLET_PROBE_FORCE_CACHE ARMLET_PROBE_CHECK ARMLET_LATCH_POLICY ARMLET_PROBE_NEAR ARMLET_PROBE_SEEDS ARMLET_PROBE_TRACE ARMLET_PROBE_NONE_X ARMLET_PROBE_STEP ARMLET_UCODE_CACHE ARMLET_HLE_VERIFY ARMLET_HLE_EXACT ARMLET_HLE_INTERP ARMLET_HLE_POISON ARMLET_HLE_STATS ARMLET_HLE_ABORT ARMLET_HLE_QUIET ARMLET_HLE_CAPTURE ARMLET_HLE_CAPTURE_EVERY ARMLET_HLE_CAPTURE_MAX ARMLET_DMEM_POISON F3D_PROF F3D_OPS
+          ARMLET_PROBE ARMLET_PROBE_LATCH ARMLET_PROBE_FORCE ARMLET_PROBE_FORCE_SELF ARMLET_PROBE_FORCE_CACHE ARMLET_PROBE_CHECK ARMLET_LATCH_POLICY ARMLET_PROBE_NEAR ARMLET_PROBE_SEEDS ARMLET_PROBE_TRACE ARMLET_PROBE_NONE_X ARMLET_PROBE_STEP ARMLET_UCODE_CACHE ARMLET_HLE_VERIFY ARMLET_HLE_EXACT ARMLET_HLE_INTERP ARMLET_HLE_POISON ARMLET_HLE_STATS ARMLET_HLE_ABORT ARMLET_HLE_QUIET ARMLET_HLE_CAPTURE ARMLET_HLE_CAPTURE_EVERY ARMLET_HLE_CAPTURE_MAX ARMLET_DMEM_POISON F3D_PROF F3D_OPS EQUIV_EMUMODE EQUIV_ARGS
     if [ -n "$EXTRA" ]; then
         _oifs=$IFS; IFS=+
         for _kv in $EXTRA; do export "$_kv"; done
@@ -61,7 +62,7 @@ equiv_run() {
     } >> "$X/out/session.info"
     # shellcheck disable=SC2086
     $WRAP timeout -s KILL "$TMO" $MUPEN --configdir "$X/cfg" --plugindir "$P" --gfx "$P/mupen64plus-rdp-foir.so" --rsp "$P/rsp-shim.so" $RSPARGS \
-        --audio "$AUD" --input "$P/input-det.so" --noosd --set "Core[RandomizeInterrupt]=False" --set "Core[RdpFullSyncDelayMax]=0" --emumode 2 $VIDARGS "$ROMPATH" > "$OUT/log" 2>&1 &
+        --audio "$AUD" --input "$P/input-det.so" --noosd --set "Core[RandomizeInterrupt]=False" --set "Core[RdpFullSyncDelayMax]=0" --emumode "${EQUIV_EMUMODE:-2}" $VIDARGS $EQUIV_ARGS "$ROMPATH" > "$OUT/log" 2>&1 &
     MP=$!
     i=0; status=timeout
     while [ $i -lt $((TMO * 2)) ]; do

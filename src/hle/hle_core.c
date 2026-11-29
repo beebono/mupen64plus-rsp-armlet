@@ -768,6 +768,13 @@ static void compare_tasks(struct report *r, const struct hle_ucode *u, const Prs
                 fprintf(stderr, "cut: divide unit differs\n");
         }
     }
+    if (u->flags & HLE_F_VCO_CLEAR) {
+        unsigned k;
+        for (k = 0; k < 16 && !b->flags[0][k]; k++)
+            ;
+        if (k < 16)
+            rep(r, "  VCO: the JIT leaves it set (lane %u: %04x)\n", k, b->flags[0][k]);
+    }
     if (u->flags & HLE_F_REGS_LIVE) {           /* the scalar registers a later task reads are part of the result */
         unsigned k;
         for (k = 1; k < 32; k++)
@@ -1143,6 +1150,8 @@ static int native_run(struct armlet_ctx *c, const struct hle_ucode *uc, int reco
     }
     if (K.poison && (!K.cut || getenv("HLE_POISON_SEL")))   /* (a cut task goes on in a later call: its registers are live; only the selection of HLE_POISON_SEL, the ones that are not, is filled) */
         poison_regs(uc->flags & HLE_F_REGS_LIVE ? uc->live_sregs : 0);
+    if (MUT(755, (uc->flags & HLE_F_VCO_CLEAR) && !K.cut, 0))    /* (after the poison: what a declined task then starts from) */
+        memset(K.v.flags[0], 0, sizeof K.v.flags[0]);
     *K.v.pc = K.end_pc;
     return HLE_OK;
 }
@@ -2022,6 +2031,13 @@ unsigned armlet_hle_dx_compare(const struct hle_dx *x, const struct hle_ucode *u
         rep(&r, "  pc: native %03x, JIT %03x\n", x->end_pc, b->pc);
     if (x->timeout != b->sp_status_timeout)
         rep(&r, "  SP_STATUS_TIMEOUT: native %d, JIT %d\n", x->timeout, b->sp_status_timeout);
+    if (u->flags & HLE_F_VCO_CLEAR) {
+        unsigned q;
+        for (q = 0; q < 16 && !b->flags[0][q]; q++)
+            ;
+        if (q < 16)
+            rep(&r, "  VCO: the JIT leaves it set (lane %u: %04x)\n", q, b->flags[0][q]);
+    }
     if (u->flags & HLE_F_REGS_LIVE) {
         const uint32_t *sr = hle_dx_cpu_sr(x->cpu);
         unsigned q;
