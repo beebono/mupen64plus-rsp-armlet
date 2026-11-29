@@ -166,9 +166,16 @@ static const struct f2_layout l_lay_ex2_xbus = {
 static const struct f3dex2_build l_b_ex2_208n_xbus = {
     .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0x794, .tri2 = 0x78c, .vtx = 0x4d0,
     .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc58, .culldl = 0xc18, .branchz = 0xc40, .reject_mask = 0x70b0, .lay = &l_lay_ex2_xbus, .load_key = 0xf649a08381045b6bull };
-static const struct hle_dead_range l_dead_ex2_xbus[] = { F3DEX2_DEAD_RANGES };
+/* (the ring's last command may start at ring_end, 0xf10, and the triangle code's scratch then reaches 0xfc0: WWF No Mercy) */
+static const struct hle_dead_range l_dead_ex2_xbus[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 } };
 HLE_UCODE(l_ex2_xbus_f649) = { .id = 0xf649a08381045b6bull, .name = "F3DEX.NoN xbus 2.08 (Excitebike 64, loaded by G_LOAD_UCODE)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_ex2_208n_xbus,
-    .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT };
+    .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+/* F3DEX xbus 2.08 (nine titles of the retail sweep): the derivation's EXACT record against the text above, with the w lane in the reject mask. Registered so that it runs from the first task and on every command */
+static const struct f3dex2_build l_b_ex2_208_xbus = {
+    .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0x794, .tri2 = 0x78c, .vtx = 0x4d0,
+    .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc58, .culldl = 0xc18, .branchz = 0xc40, .reject_mask = 0x7070, .lay = &l_lay_ex2_xbus, .load_key = 0xd15dd881de3ea96bull };
+HLE_UCODE(l_ex2_xbus_a986) = { .id = 0xa9864f29d85ed52cull, .name = "F3DEX xbus 2.08 (Ms. Pac-Man Maze Madness, WWF No Mercy, WCW Mayhem, NBA Live 2000, South Park Rally)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK,
+    .fam_data = &l_b_ex2_208_xbus, .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
 #if REJ_FZX      /* F-Zero X's texts (docs/ucode-rej.md, section 9); 0 leaves them on the JIT */
 /* F-Zero X's first text, F3DEX 2.03 (key d02467ac...): the F3DEX2 front-end's own vertex, triangle and clipping code with the 2.04 generation's pcs (docs/ucode-f3dex2-dialects.md, section 1); the G_LOAD_UCODE it ends with loads the F3DFLX.Rej text */
@@ -236,8 +243,8 @@ HLE_UCODE(l_rej_c750) = { .id = 0xc750be26762c28b0ull, .name = "F3DFLX.Rej fifo 
 /* dead at the end of a task: the display list input buffer (the lean mode reads the list from RDRAM), the RDP list ring beyond the last list (scratch the triangle code writes past the end of its command, and the
  * garbage the vertex loop's pipeline stores ahead of the output pointer), the padding bytes of the light slots; and, because the tasks switch to the F3DEX2.NoN text above in the middle and end in it, that
  * text's dead ranges too (the clipper's polygon lists, the new vertices; the equivalence shim masks by the ucode a task starts with) */
-static const struct hle_dead_range l_dead_rej_xbus[] = { F3DEX2_DEAD_RANGES };
+static const struct hle_dead_range l_dead_rej_xbus[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 } };
 HLE_UCODE(l_rej_8b0a) = { .id = 0x8b0a3e3240821457ull, .name = "F3DLX.Rej xbus 2.08 (Excitebike 64)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_rej_xbus,
-    .dead = l_dead_rej_xbus, .n_dead = F3DEX2_N_DEAD_OUT };
+    .dead = l_dead_rej_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
 #endif
