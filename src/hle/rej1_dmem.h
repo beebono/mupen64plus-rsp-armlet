@@ -31,6 +31,11 @@ static const struct f3dex_layout rej1_lay_123 __attribute__((unused)) = { .jt0 =
     .rdp_wp = 0x128, .lights = 0x12c, .mtx_sp = 0x134, .mtx_lim = 0x15c, .depth = 0x148, .fifo = 0x150, .segs = 0x160, .light = 0x1a0, .mm_tab = 0x270, .mw_tab = 0x30e, .vtab = 0x31e,
     .viewport = 0x320, .fog = 0x330, .retstack = 0x336, .mv = 0x380, .proj = 0x3c0, .mvp = 0x400, .vbuf = 0x440, .window = 0x940, .operand = 0xa80, .outbuf = 0xc80,
     .lim = 0x28, .tgbias = 0x38, .vsign = 0x50, .clip_k = 0x76, .planes = 0x98, .tg = 0xa2, .plane_masks = 0xb2 };
+/* F3DLP.Rej 0.96: a segment mask word at 0xb8, the class-0 jump table 4 bytes higher (the class-2 one has no entries for G_LOAD_UCODE and G_BRANCH_Z and ends where 1.21's does) */
+static const struct f3dex_layout rej1_lay_096 __attribute__((unused)) = { .jt0 = 0xc4, .jt2 = 0x76, .half1 = 0x10c, .persp = 0x112, .geom = 0x114, .omh = 0x118, .oml = 0x11c, .texture = 0x120,
+    .rdp_wp = 0x128, .lights = 0x12c, .mtx_sp = 0x134, .mtx_lim = 0x15c, .depth = 0x148, .fifo = 0x150, .segs = 0x160, .light = 0x1a0, .mm_tab = 0x270, .mw_tab = 0x30e, .vtab = 0x31e,
+    .viewport = 0x320, .fog = 0x330, .retstack = 0x336, .mv = 0x380, .proj = 0x3c0, .mvp = 0x400, .vbuf = 0x440, .window = 0x940, .operand = 0xa80, .outbuf = 0xc80,
+    .lim = 0x28, .tgbias = 0x38, .vsign = 0x50, .clip_k = 0x76, .planes = 0x98, .tg = 0xa2, .plane_masks = 0xb2 };
 static const struct f3dex_rej1 rej1_123 __attribute__((unused)) = { .vbuf = 0x440, .tab = 0xb0, .ymask = 0x4a, .bufsel = 0x15a, .buftog = 0x160 };
 /* F3DLX.Rej 1.21 (Air Boarder 64, ISS 64, Mortal Kombat Mythologies, Fighters Destiny, SimCity 2000, ...) and the earlier 1.23 (WCW vs. nWo, Virtual Pro Wrestling 64): the same layout, the triangle code without the
  * load of the top vertex's texture fractions */

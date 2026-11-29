@@ -1590,6 +1590,11 @@ static const struct f3dex1_build l_b_lprej123 = { .fx = { 0x7070, 0, 1, &rej1_la
 static const struct f3dex1_build l_b_lprej121 = { .fx = { 0x7070, 0, 1, &rej1_lay_123 },                 /* F3DLP.Rej 1.21 */
     .pc = { 0x058, 0x09c, 0x6b0, 0x82c, 0x39c, 0x83c, 0xf80, 0x2d0, 0xa30, 0x30c, 0x32c, 0x324, 0, 0, 0x2f8, 0x2e8, 0x2b0, 0x250, 0x248, 0x224, 0x20c, 0x1d8, 0x28c, 0x1c8 },
     .culldl_off = 0, .load_key = 0xe736939ad4e44309ull, .rej = &rej1_lp121 };
+/* F3DLP.Rej 0.96 (Jikkyou J.League Perfect Striker): 1.21's vertex and triangle code; no G_LOAD_UCODE, no G_BRANCH_Z; the handlers 0x44 .. 0x5c higher */
+static const struct f3dex1_build l_b_lprej096 = { .fx = { 0x7070, 0, 1, &rej1_lay_096 },
+    .pc = { 0x058, 0x09c, 0x6f4, 0x870, 0x3e0, 0x880, 0, 0, 0xa78, 0x350, 0x370, 0x368, 0, 0, 0x33c, 0x32c, 0x30c, 0x2ac, 0x2a4, 0x280, 0x268, 0x234, 0x2e8, 0x208 },
+    .culldl_off = 0, .load_key = 0xddbc403288a6e8aeull, .rej = &rej1_lp121 };
+UR(l_lprej096, 0xea304c1cff2e657eull, "F3DLP.Rej 0.96 (Jikkyou J.League Perfect Striker)", l_b_lprej096);
 UR(l_lprej123, 0xcaa044a03073af58ull, "F3DLP.Rej 1.23 (Quake II; loaded by All-Star Baseball 99, ISS '98, World Soccer France '98)", l_b_lprej123);
 UR(l_lprej121, 0x9dac48512ee7d3e3ull, "F3DLP.Rej 1.21 (Ken Griffey Jr.'s Baseball, J.League Eleven Beat 1997; loaded by Bio F.R.E.A.K.S., Fighting Force 64, NFL QBC 98, Madden)", l_b_lprej121);
 
