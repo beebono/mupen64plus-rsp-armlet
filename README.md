@@ -14,16 +14,16 @@ module, with a place to put native replacements for the slow parts of the graphi
   `armlet-native-replay` does the same offline from captured snapshots.
 - **Native graphics** ([design](docs/design.md#task-level-native-path)): a graphics task whose ucode has a task-level front-end runs as C / NEON instead of on the JIT.
   Data-driven front-ends cover F3D (and the 2.0H Sprite2D builds), F3DEX 1.x (and S2DEX 1.x and the 1.x Rej builds, as modes of it), F3DEX2 (with its dialects, incl. the Rej / LX2 builds) and S2DEX 2.x, plus hand-written ones for
-  Diddy Kong Racing / Jet Force Gemini, Factor 5's two microcodes (Rogue Squadron; Indiana Jones and Battle for Naboo), ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles), T3DUX with Dark Rift's relative of it (the object loop) and Boss Game Studios' (World Driver Championship, Stunt Racer 64: graphics and audio in one task). Anything a front-end does not implement declines to the JIT, task by task.
+  Diddy Kong Racing / Jet Force Gemini, Factor 5's two microcodes (Rogue Squadron; Indiana Jones and Battle for Naboo), ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles), T3DUX with Dark Rift's relative of it (the object loop), Boss Game Studios' (World Driver Championship, Stunt Racer 64: graphics and audio in one task) and SETA's Fast3D relative (Saint Andrews, Morita Shougi 64, Pachinko 365 Nichi, Tetris 64: an adapter on the Fast3D kernels). Anything a front-end does not implement declines to the JIT, task by task.
 - **Probe and latch** ([design](docs/design.md#the-probe-and-the-ucode-cache)): a ucode with no table entry is derived from its own text, probed against the JIT
   with canned display lists, then validated on real tasks by a background thread; it runs natively only once it has latched, and a mismatch takes it back to the JIT.
   What it learned is kept in `armlet-ucode.cache` in the config directory.
 
 The output is bit-identical to `mupen64plus-rsp-hle` with `RspFallback = parallel-rsp`
 (`DisplayListToGraphicsPlugin = False`, `AudioListToAudioPlugin = False`): the same RSP state after every task, the same frames, the same audio
-samples (the native paths are held to this by the equivalence gates). The exception is the Factor 5 and Boss Game front-ends, whose triangle setup is
+samples (the native paths are held to this by the equivalence gates). The exception is the Factor 5, Boss Game and SETA front-ends, whose triangle setup is
 not the microcode's bit for bit: they are held to the reference's pictures (texel-edge differences at most), its audio and its stability
-([options](docs/options.md): `HLE_INDY_TRACKED`, `HLE_ROGUE_JIT`, `HLE_BOSS_JIT` give the exact path or the JIT back). Coverage: [docs/ucode-coverage.md](docs/ucode-coverage.md). Method and results:
+([options](docs/options.md): `HLE_INDY_TRACKED`, `HLE_ROGUE_JIT`, `HLE_BOSS_JIT`, `HLE_SETA_JIT` give the exact path or the JIT back). Coverage: [docs/ucode-coverage.md](docs/ucode-coverage.md). Method and results:
 [docs/testing.md](docs/testing.md). Design: [docs/design.md](docs/design.md). Options: [docs/options.md](docs/options.md).
 
 ## Using it
@@ -57,7 +57,7 @@ builds the reference pairing that the equivalence tests compare against.
 | path | content |
 |---|---|
 | `src/` | the plugin: API entry (`plugin.c`), config (`config.c`), rsp-hle callbacks and the graphics hand-off (`hle_glue.c`), dispatch and ucode identification, the RDP list coalescing (`rdp_defer.c`) |
-| `src/hle/` | the task-level native graphics path: the framework (`hle_core.c`, `hle_task.c`, the interpreter `hle_rsp.cpp`), the front-ends (`f3d.c`, `f3dex.c`, `hle_f3dex2*.c`, `hle_s2dex2.c`, `hle_rare.c`, `hle_indy.c`, `hle_rogue.c`, `hle_zsortp.c`, `hle_t3dux.c`, `hle_boss.c`), their kernels (`*_fx*.c`), the probe, the derivation and the latch |
+| `src/hle/` | the task-level native graphics path: the framework (`hle_core.c`, `hle_task.c`, the interpreter `hle_rsp.cpp`), the front-ends (`f3d.c`, `f3dex.c`, `hle_f3dex2*.c`, `hle_s2dex2.c`, `hle_rare.c`, `hle_indy.c`, `hle_rogue.c`, `hle_zsortp.c`, `hle_t3dux.c`, `hle_boss.c`, `hle_seta.c`), their kernels (`*_fx*.c`), the probe, the derivation and the latch |
 | `src/native/` | the PC-entry hook's framework: the interface (`native.h`), registry, verify, statistics, capture (`native.c`) |
 | `ext/` | submodules: `parallel-rsp` (fork, `m64p-aarch64`), `mupen64plus-rsp-hle` (upstream, pinned) |
 | `cmake/` | source lists and the drift check against the submodules |

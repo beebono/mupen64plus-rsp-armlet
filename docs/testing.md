@@ -1745,3 +1745,30 @@ race: the plugin is 17 % of the emulation thread's samples, the video plugin 27 
 
 Not checked: a race of Stunt Racer 64; a scene that sends the transform, lighting or direction commands (0x0c, 0x14 / 0x16, 0x18: on the interpreter, never in a captured task); the switch to the sub list inside the object
 walk (it needs SIG0 before the main list ends; every captured task reached the wait first); the rg35xxsp and the duolite.
+
+## SETA's Fast3D relative: Saint Andrews, Morita Shougi 64, Pachinko 365 Nichi, Tetris 64 (2026-11-30; docs/ucode-seta.md)
+
+Front-end `hle_seta.c`, an adapter on the Fast3D kernels; judged by pictures and stability like the other custom microcodes. Sizing: aligned by opcode with registers and immediates masked, runs of six or more
+instructions cover about 100 of the text's 1000 against any of 313 dumped texts, while the three texts cover 950 to 985 of each other; the data segment and the vertex record are Fast3D's.
+
+Captures (`ARMLET_HLE_CAPTURE` before the front-end existed, the built-in pad script, 4800 frames, every 11th task): Tetris 64 442, Saint Andrews 335, Morita Shougi 162, Pachinko 198.
+
+| check | result |
+|---|---|
+| `armlet-native-replay`, the 1137 captures | 0 declined. RDP stream equal: Tetris 442 of 442, Morita Shougi 159 of 162, Saint Andrews 53 of 335, Pachinko 59 of 198. The vertex buffer (DMEM 0x670 .. 0x8f0) equals the JIT's except in a few tasks of the two 3D games (lit colours, the flag word) |
+| the triangles that differ (stream compare against `ARMLET_HLE_EXACT=1`) | vertices of equal y in the other order (every triangle of the 2D quads), a slope differing in its fraction, and in two of five Saint Andrews tasks the microcode draws 9 of 2022 and 1 of 450 triangles more |
+| 10800 frames on the desktop, `armlet-hle` against `HLE_SETA_JIT=1`, six pictures each | 31 548 tasks native, none declined. Tetris and Morita Shougi: all pictures identical. Pachinko: four identical, the two in its 3D hall differ in 11 and 13 % of the pixels (224 and 63 of 75 840 by more than 32 levels). Saint Andrews (the tee, the same scene six times): 34 % of the pixels differ, nine tenths of them by less than 8 levels, about 140 by more than 32 (triangle edges); side by side the eye finds nothing |
+
+rgdsplus (RK3566, `performance` governor, the CFW's core, `tools/equiv/host.sh`, 3600 frames from power-on, the built-in script; total RSP time, the video plugin's list work included):
+
+| game | JIT (`ARMLET_GFX=lle`): RSP ms, 2 s windows over 17 ms/frame, worst | native: RSP ms, windows, worst |
+|---|---|---|
+| Eikou no Saint Andrews | 25326, 14 of 30, 20.4 | 17608, 2, 17.9 |
+| Pachinko 365 Nichi | 26596, 13, 25.1 | 16570, 3, 19.3 |
+| Morita Shougi 64 | 10557, 1, 17.0 | 10613, 1, 17.1 |
+| Tetris 64 | 3845, 1, 17.2 | 3662, 1, 17.0 |
+
+So the two games that were short of full speed on the JIT are at it, or nearly, with the adapter (30 % and 38 % less RSP time), and the two that were fine stay as they were. One run each.
+
+Not checked: texture generation and a yield (both decline; neither occurred in 31 548 tasks); play beyond what the built-in script reaches (Saint Andrews' first tee, Pachinko's hall, Morita Shougi's and Tetris 64's
+menus and demo); the rg35xxsp and the duolite.
