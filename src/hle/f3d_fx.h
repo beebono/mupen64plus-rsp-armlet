@@ -130,6 +130,10 @@ struct f3d_tri_in {
     int sort_given;
     uint8_t ord[3];
     int par;
+    /* Indiana Jones with geometry mode bit 12 (docs/ucode-indy.md section 8): the texture lanes of the three sorted vertices, s, t, w each as integer << 16 | fraction, are given
+     * (tex_raw[3 k + i]) instead of computed from the vertex records, and tex_wm is the w term of the magnitude measure */
+    const int32_t *tex_raw;
+    int32_t tex_wm;
 };
 
 /* The triangle command: the decision (flags, area, facing) and the RDP triangle bytes. On F3D_TRI_OK, cmd[0 .. *len) (a multiple of 8, at most 0xb0) is the RDP command, big endian. On the other results nothing is

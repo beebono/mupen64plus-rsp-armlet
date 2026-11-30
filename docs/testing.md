@@ -1516,3 +1516,33 @@ Pokemon Puzzle League, GT 64, City-Tour GP and Bangaioh verify and `ARMLET_HLE_P
 
 Not run on aarch64 or on a device.
 
+## Indiana Jones: the carried lanes (2026-11-29; docs/ucode-indy.md section 8)
+
+Textured triangles with geometry mode bit 12, quads without texture words and untextured triangles run natively: the lanes of the vector unit they read are followed (`indy_carry.inc`, generated).
+
+| check | result |
+|---|---|
+| the Python emulator (`tools/native/rspemu.py`) against the interpreter's register dumps | vector registers, accumulator and flags equal at the end of every triangle (122 of 122) and vertex load (194 of 194) of the first traced task |
+| captured tasks (`test-output/indy/snap`, 509), `armlet-native-replay` | 491 native and equal to the recorded JIT result (201 before), 18 declined (11 a quad whose v0 is not known, 7 a bit-12 triangle behind the clipper or with V26 not known) |
+| the lane check: X at every triangle against the interpreter's registers (`tools/indy/vxcheck_all.sh`, 509 tasks) | 0 tasks with a wrong known lane. It found one the RDP comparison had not: a point light's v15 (an unaligned read that reaches into the command buffer) |
+| the older perturbed tasks (`test-output/indy/fuzz`, 2000), `--oracle` | 0 mismatches (151 run natively: the perturbations of that set mostly end in declines) |
+| gates, desktop, 3700 frames, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1` with `ARMLET_DMEM_POISON=mask`, and `armlet` | identical in all four; 1912 of 1984 tasks native (747 before), 1912 compared, 0 differences. Declined: 44 a command the loop lacks, 22 bit 12 with lanes not known, 5 a triangle the clipper discards |
+| 10800 frames, `ref` against `ARMLET_HLE_VERIFY=1` and `armlet` | identical, 3610 tasks compared, 0 differences. Of 6080 tasks 2230 decline for overlay 33 (the second lighting overlay, `73c140b1a7f885ed`: not implemented), which a later scene uses |
+| aarch64 (`scripts/build.sh aarch64 --tools`, qemu), every twelfth captured task | 40 tasks, 38 native, all equal |
+| `--bench`, four heavy tasks | 1.4 to 2.2 times the JIT's speed (0.49 .. 1.41 ms against 0.68 .. 2.66 ms) |
+
+Mutations (captured tasks; the lane check where named):
+
+| mutation | result |
+|---|---|
+| 761 (a bit-12 triangle's t fraction from the wrong lane) | 287 tasks differ |
+| 768 (the lighting's v0 / v8 not taken, the groups still called known) | lane check: 185 tasks with a wrong lane |
+| 770 (the point light's second position from the first's byte) | lane check: 39 tasks |
+| 759, 760, 763, 765, 766, 769 (a vertex load's, a triangle's, the texture generation's, the quad's, the untextured triangle's, the lighting's part switched off) | 308, 308, 103, 63, 86, 54 tasks declined (18 with everything on), none differs |
+| 762 (X not taken from the register file at the start of a task) | 200 declined |
+| 767 (no recovery of the file's state behind a declined task) | in the game: 1066 of 1984 tasks native instead of 1742 (measured before the quad and lighting work) |
+
+Regression of the shared changes (the triangle kernel's new input, the register poison, the vector-file events), 2400 frames, `ref` against the poison run and `ARMLET_HLE_VERIFY=1`: Super Mario 64, Perfect Dark, Blast Corps (Europe), Wave Race 64, GoldenEye 007: identical, 0 differences; Jet Force Gemini (poison): identical. A first run crashed in Super Mario 64 and Perfect Dark: `f3d.c` did not set the new field (it does not clear the struct).
+
+Not run on a device. Not done: a perturbation set made for this code (the old one rarely reaches it); the JIT-run tasks behind a decline are covered by the gates only.
+

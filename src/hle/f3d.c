@@ -470,6 +470,7 @@ static int cmd_tri3(struct f3d_task *f, const unsigned idx[3], unsigned flag)
     ti.reject_mask = f->b->reject_mask;
     ti.clip_mask = f->b->clip_mask;
     ti.vco_carry = 0;
+    ti.tex_raw = NULL;
     ti.sort_given = MUT(228, 0, 1);                     /* (Indiana Jones' sort by a table: the other fields of the struct are only read with it) */
     rc = f3d_tri_setup(&ti, cmd, &len);
     if (f->trace) {

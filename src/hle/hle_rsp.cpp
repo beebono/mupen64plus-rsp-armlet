@@ -126,6 +126,19 @@ extern "C" int hle_rsp_run(struct hle_task *t, struct hle_cpu *c)
 	int pending = 0, ran = 0;
 	unsigned ptarget = 0;
 	static int dbg = -1, trace = -1, watch = -2, trace_pc = -2;
+	static int vdump_n = -1;
+	static unsigned vdump_pc[8];
+	if (vdump_n < 0)
+	{ // HLE_RSP_VDUMP=hexpc[,hexpc..]: all vector registers before the instruction at those pcs ("VD pc r0l0 .."), to follow what the microcode carries in them
+		const char *e = getenv("HLE_RSP_VDUMP");
+		vdump_n = 0;
+		while (e && *e && vdump_n < 8)
+		{
+			char *end;
+			vdump_pc[vdump_n++] = (unsigned)strtoul(e, &end, 16);
+			e = *end ? end + 1 : end;
+		}
+	}
 
 	if (g_prof_on < 0)
 		g_prof_on = getenv("HLE_RSP_PROFILE") != nullptr;
@@ -144,7 +157,7 @@ extern "C" int hle_rsp_run(struct hle_task *t, struct hle_cpu *c)
 		watch = e ? (int)strtoul(e, nullptr, 16) : -1;
 	}
 	unsigned wlast = watch >= 0 ? ((uint8_t *)t->dmem)[watch ^ 3] : 0;
-	const bool dev = g_prof_on || dbg || trace || watch >= 0;
+	const bool dev = g_prof_on || dbg || trace || watch >= 0 || vdump_n > 0;
 	r[0] = 0;
 
 	for (;;)
@@ -316,6 +329,28 @@ extern "C" int hle_rsp_run(struct hle_task *t, struct hle_cpu *c)
 					fprintf(stderr, "WATCH %03x: %02x -> %02x at pc %03x (word %08x)\n", watch, wlast, b, c->pc, w);
 				wlast = b;
 			}
+			for (int vi = 0; vi < vdump_n; vi++)
+				if (vdump_pc[vi] == c->pc)
+				{
+					fprintf(stderr, "VD %03x", c->pc);
+					for (unsigned vr2 = 0; vr2 < 32; vr2++)
+						for (unsigned q = 0; q < 8; q++)
+							fprintf(stderr, " %04x", s.cp2.regs[vr2].e[q]);
+					fprintf(stderr, " |");
+					for (unsigned q = 0; q < 24; q++)
+						fprintf(stderr, " %04x", s.cp2.acc.e[q]);
+					for (unsigned fl = 0; fl < 3; fl++)
+						for (unsigned q = 0; q < 16; q++)
+							fprintf(stderr, " %04x", s.cp2.flags[fl].e[q]);
+					fprintf(stderr, " %04x %04x %04x", (uint16_t)s.cp2.div_out, (uint16_t)s.cp2.div_in, (uint16_t)s.cp2.dp_flag);
+					fprintf(stderr, " |");
+					for (unsigned q = 0; q < 32; q++)
+						fprintf(stderr, " %08x", r[q]);
+					fprintf(stderr, " |");
+					for (unsigned q = 0; q < 1024; q++)
+						fprintf(stderr, " %08x", t->dmem[q]);
+					fprintf(stderr, "\n");
+				}
 			if (trace && (trace_pc < 0 || (int)c->pc == trace_pc))
 			{ // HLE_RSP_TRACE=1: instruction by instruction: pc, word, the vector register written (else a few scalar registers); HLE_RSP_TRACE_PC=hex: only that pc
 				unsigned vr = (w >> 25) == 0x25 ? (w >> 6) & 31 : (op == 50 ? rt : 99);

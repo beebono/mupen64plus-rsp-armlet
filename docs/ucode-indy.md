@@ -79,18 +79,60 @@ Lighting (overlay 27, op 0x19 with a non-negative factor): section 3 of hle_indy
 
 ## 7. What stays on the JIT
 
-The microcode keeps junk in vector registers between commands and the output depends on it in two cases: a **textured triangle with geometry mode bit 12** and a **quad without texture words**. Those tasks decline
-(3700 frames, 1984 tasks: 746 native, 1085 declined for bit 12, 147 for commands the loop lacks, which include the quads, 5 for a triangle the clipper discards); the clipper also declines with fog on; unknown
-overlay images (hashes in hle_indy.c) and ops other than the table above decline.
+Unknown overlay images (hashes in hle_indy.c), overlay 33, ops other than the table above, a triangle without the shade block, a triangle the clipper discards, the clipper with fog on,
+and the cases of section 8 in which the lanes a command reads from the vector unit are not known.
 
-**Bit 12** (pc 0x3fc jumps to 0x470 and skips the scaling at 0x400 .. 0x46c): the s, t of the three vertices are the vertex records' words (LLV at 0x3ec .. 0x3f4), their fractions and w are lanes of v10 (0-2, 4-6, written at
-0x38c), v9 (2, 6; 0x3ac), v22 (2) and v23 (0-2; 0xa48 / 0xa4c in the reciprocal routine at 0xa08). The writers are in the same triangle, **their operands are not**: the lanes depend on v7 / v8 lanes 0, 2, 4, 6, 7, on v13,
-v14, v15 lanes 2 and 6 and on v26 lanes 0, 2 and v27 lanes 0, 2 (measured by changing one lane of a random vector state at pc 0x1d8 and comparing the triangle's output; the lanes of the reciprocal pair, the rows the
-previous triangle's gradients left in v13 / v14 / v15, the Newton step of the area reciprocal). In the game: v15 lane 6 at the entry is often v9 lane 2 of the previous triangle; poisoning v13 / v14 lane 6 at the entry of every
-bit-12 triangle (interpreter, 1200 frames) changes the RSP hash stream of every task that has one, not the state stream, pictures or audio (w is ignored by the RDP). The state is local to a task: poisoning the whole vector
-unit after every task changes nothing, and a vertex load (op 0x01 type 1, pc 0x834) sets those lanes from its own matrix rows (v8, v13 .. v15), vertices (v7) and the saturated reciprocal lanes (v26, v27) whatever they were. A
-native bit-12 triangle therefore has to carry about 19 lanes from the vertex load through every triangle of the task (each full triangle shifts v7 : v8 right by 13 and replaces the rest from its own gradients); a clip, the
-lighting or the texture generation between them would have to be modelled or end the tracking.
+## 8. What the vector unit carries between commands
 
-**A quad without texture words** (bit 9 clear): the fourth vertex's st word is v0 lanes 6, 7, which the previous triangle's VCR at 0x37c wrote (or the texgen overlay's LQV at 0xdfc, the lights' 0x9f4, the clipper's 0xea0): the same
-kind of carried state.
+The microcode keeps values in vector registers between commands and two commands read them:
+
+- **A textured triangle with geometry mode bit 12** (pc 0x3fc jumps to 0x470 and skips the scaling at 0x400 .. 0x46c): s and t are the vertex records' words, their fractions and the three w are lanes of
+  v9, v10, v22, v23 as earlier code left them, and the w term of the magnitude measure is the scratch word pair at 0xfc4 / 0xfcc that the last scaled triangle stored.
+- **A quad without texture words** (bit 9 clear): the fourth vertex's st word is the last two lanes of v0 (the SLV at 0xb5c).
+- An **untextured triangle** builds its texture rows (which go into its leftovers, not into its output) from the scratch rows the last textured one stored.
+
+**X.** Followed back through the code that computes them, these read a closed set of lanes, in groups:
+
+| group | |
+|---|---|
+| V78 | v7 and v8, lanes 0, 2, 4, 6, 7 (the reciprocal pair's lanes the triangle code does not write) |
+| V13 | v13, v14, v15, lanes 2 and 6 |
+| V26 | v26 and v27, lanes 0 .. 2 (the reciprocal routine at 0xa08 works on all lanes) |
+| VCO | the VCO carry of lane 1 |
+| V0 | v0, lanes 6 and 7 |
+| MEM | DMEM 0xfc4, 0xfcc (the OSTask's words at the start of a task) |
+| SCR | DMEM 0xf94, 0xf9c, 0xfa4, 0xfac, 0xfb4, 0xfbc: the w words of the three texture rows in the scratch |
+
+The native path keeps X (`struct indy_vx`) with a known / unknown bit per group and computes it wherever the microcode's code changes it:
+
+| code | what it does to X |
+|---|---|
+| a drawn triangle (pc 0x1d8 .. 0x744) | X from X and the three vertices: `indy_carry_<path>()`, generated (below). Paths: parity of the sort (0x294), textured or not (0x3f0), bit 12 (0x404), the z block (0x6dc). A scaled textured triangle makes V13, V26, MEM and SCR known whatever they were, given VCO |
+| a culled or zero-area triangle | VCO clear, nothing else |
+| a vertex load (pc 0x834) | v8, v13 .. v15 are matrix rows, v0 the viewport scale, VCO clear; v7 is the last pair's, and v26 / v27 go through every pair: `indy_carry_vtx[_odd]()` per pair |
+| the texture generation (overlay 42) | v7 / v8 lanes 0 and 2 are four matrix words, VCO clear (`indy_carry_texgen()`), v0's last lanes the fourth vertex's coordinates |
+| the lighting (overlay 27) | v7 lane 0 = 0x100, v14 a constant of v30, VCO clear, v8 the last pair's old table colours, v0 its new ones; a point light leaves in v15 the positions of the pair behind the last (read from wherever the byte at 0x383 + 8 pairs points: the command buffer included); v13, v26, v27 untouched |
+| the indexed vertex fetch (overlay 45) | writes none of the registers; a vertex load follows |
+| the clipper (overlay 3) and anything else | X unknown |
+
+What an overlay may write is from a scan of its whole image (`tools/indy/ovlscan.py`; the images are fixed, by hash), not only from the paths seen.
+
+A command that needs a group that is not known declines the task. A vertex load and one scaled textured triangle make everything known again, so an unknown stretch is short.
+
+**Across tasks.** X lives in the register file between tasks (the scratch words in DMEM): the native path reads it at the start of a task and writes the known groups back at the end
+(`hle_ucode.live_vregs`: the register poison leaves those registers and VCO alone; with the DMEM poison on, SCR is not taken across tasks). `g_vx_ok` says which groups of the file are the
+microcode's. A task that declines runs on the JIT from the file: when the first reader of X in it was a vertex load (the native run got that far), everything but V26 and SCR is set whatever it was and
+the rest is the microcode's if it was before; otherwise a group that was not known makes all of it unknown. A state loaded by the harness makes the file the microcode's (`hle_vregs_serial`).
+
+**The generated code** (`src/hle/indy_carry.inc`, `tools/indy/gencarry.py`). `tools/native/rspemu.py` is a small RSP emulator in Python (the scalar unit and the vector instructions this code uses) whose values
+carry labels: the entry lanes they were computed from and the (instruction, lane) instances that produced them. The interpreter's trace and register dumps of a task (`HLE_RSP_TRACE=1`, `HLE_RSP_VDUMP=<pcs>`:
+all vector registers, the accumulator, flags, divide unit, scalar registers and DMEM before the instruction at a pc) give it the instruction words and the state at every triangle, vertex pair and overlay entry. The
+generator runs each, takes the instances the carried lanes at its end (and a bit-12 triangle's texture lanes at 0x470) depend on, and emits one scalar C statement per (instruction, lane) in path order: 136 to 241 of a
+triangle's 258 to 368 instructions, 290 to 680 lane operations; 49 instructions of a vertex pair's 92; 4 of the texture generation's 191. It stops when a slice reads something that is neither X nor a DMEM value it
+knows the address of, and it emits for every path which groups each result needs (`indy_carry_<path>_need`): the labels follow every operand, so the dependence is conservative (x - x and x ^ x excepted).
+The emulator reproduces the interpreter's vector registers, accumulator and flags at the end of every triangle and vertex load of the traced tasks.
+
+**Checks**: docs/testing.md, "Indiana Jones: the carried lanes". The lane check (`HLE_INDY_VXLOG=1`, `tools/indy/vxcheck.py`) compares X at every triangle with the interpreter's registers: it found a wrong lane
+(the point light's unaligned, command-buffer read) that no RDP output showed.
+
+**Cost**: 1.4 to 2.2 times the JIT's speed on four heavy tasks (`--bench`), the generated code not optimised (it runs for every drawn triangle).

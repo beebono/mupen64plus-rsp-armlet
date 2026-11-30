@@ -110,6 +110,8 @@ struct hle_ucode {
                                        The ring is treated like a DMEM mask: its contents are not compared (the RDP stream is), because nothing reads them (ARMLET_DMEM_POISON=ring) */
     const void *fam_data;           /* the family's per-build constants (its own struct: PCs, cull bits, constants), or NULL */
     uint32_t live_sregs;            /* with HLE_F_REGS_LIVE: bit r = scalar register r is read by a later task */
+    uint32_t live_vregs;            /* bit r = lanes of vector register r (and the VCO carry) are read by a later task: the front-end keeps them in the register file (hle_vview), the poison leaves
+                                       those registers and VCO alone (Indiana Jones: docs/ucode-indy.md section 8) */
     const struct hle_dead_range *dead;  /* DMEM masks, or NULL */
     unsigned n_dead;
     struct hle_gate *gate;          /* a build the probe derived: which command kinds it may run (latch policy); NULL for the registered builds (everything) */
@@ -157,6 +159,11 @@ static inline uint32_t hle_rd32(const struct hle_task *t, uint32_t a) { return *
 /* ---- shared library: the pieces every family uses (src/hle/hle_core.c; the arithmetic is in hle_fx.h) ---------------------------------------------------------------- */
 /* A family gives up on the task: the framework restores everything and the JIT runs it. `why` is a static string (statistics count the reasons). Returns HLE_DECLINE. */
 int hle_decline(struct hle_task *t, const char *why);
+/* The vector registers and flags of the run, for a front-end whose microcode carries lanes across tasks (hle_ucode.live_vregs): vr[n][lane], flags[0 VCO, 1 VCC, 2 VCE][16] with the low half's
+ * lane n at [8 + n], 0 or 0xffff. Returns 0 (and nothing) for a detached replay, which has no register file of the game's. */
+int hle_vview(struct hle_task *t, uint16_t (**vr)[8], uint16_t (**flags)[16]);
+/* a counter of what else changed that file, and the kind of the last such event: 1 a state was loaded (the file is the microcode's own), 2 a native task of a build without live_vregs ended */
+unsigned hle_vregs_serial(int *kind);
 /* SP DMA through the fork's own DMA code (so the SP registers, IMEM dirty bits and RDRAM end exactly as the microcode leaves them); len is the register
  * value (bytes - 1 | rows << 12 | skip << 20). Reads from RDRAM into DMEM / IMEM (mem_addr bit 12), writes DMEM to RDRAM. */
 void hle_dma_read(struct hle_task *t, unsigned mem_addr, unsigned dram_addr, uint32_t len);

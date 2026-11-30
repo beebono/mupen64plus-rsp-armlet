@@ -317,6 +317,11 @@ static int tri_core(const struct f3d_tri_in *in, int test_flags, int neon, uint8
     }
     int32_t mcmp[3] = { 0, 0, 0 };                      /* the magnitude measure of s, t (hi : lo) and the w term */
     if (has_tex) {
+        if (in->tex_raw) {                              /* Indiana Jones, geometry mode bit 12: s', t', w' as the caller has them (no scaling by w), the w term the last scaled triangle's */
+            for (int k = 0; k < 3; k++)
+                for (int i = 0; i < 3; i++) V[k][4 + i] = in->tex_raw[3 * k + i];
+            mcmp[2] = in->tex_wm;
+        } else {
         /* the nearest scaled w of the three vertices */
         int32_t mw = 0;
         for (int k = 0; k < 3; k++) {
@@ -335,6 +340,7 @@ static int tri_core(const struct f3d_tri_in *in, int test_flags, int neon, uint8
             sv[k][1] = mul16_32(P->t, f);
             sv[k][2] = mul16_32(0x7fff, f);
             for (int i = 0; i < 3; i++) V[k][4 + i] = sv[k][i];
+        }
         }
         /* the magnitude measure: of |s'| (and |t'|) of the three vertices the largest high word (vertex order H, L, M; the earlier one wins ties), with its low word */
         for (int l = 0; l < 2 && (in->variant != F3D_TRIV_RARE || F3D_FX_MUTATE == 28); l++) {

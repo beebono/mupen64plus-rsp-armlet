@@ -360,6 +360,22 @@ void hle_rdram_write(struct hle_task *t, uint32_t dram, const uint32_t *words, u
 
 const char *armlet_hle_last_why(void) { return K.why; }
 
+/* What happened to the vector register file besides the tasks of a build that keeps lanes in it (hle_ucode.live_vregs): 1 a state was loaded (a snapshot of the harness: the file is the
+ * microcode's own), 2 a native task of another build ended (the file is not what its microcode would have left) */
+static unsigned g_vregs_serial;
+static int g_vregs_kind;
+static void vregs_event(int kind) { g_vregs_serial++; g_vregs_kind = kind; }
+unsigned hle_vregs_serial(int *kind) { *kind = g_vregs_kind; return g_vregs_serial; }
+
+int hle_vview(struct hle_task *t, uint16_t (**vr)[8], uint16_t (**flags)[16])
+{
+    if (t->dx)
+        return 0;
+    *vr = K.v.vr;
+    *flags = K.v.flags;
+    return 1;
+}
+
 int hle_decline(struct hle_task *t, const char *why)
 {
     if (t->dx) {
@@ -898,7 +914,7 @@ static void compare_tasks(struct report *r, const struct hle_ucode *u, const Prs
 }
 
 /* ---- running a task --------------------------------------------------------------------------------------------------------------------------------------------------- */
-static void poison_regs(uint32_t live)
+static void poison_regs(uint32_t live, uint32_t live_v)
 {
     unsigned i, k;
     /* development: HLE_POISON_SEL="s=<hex mask of scalar registers>,v=<hex mask of vector registers>,x=<1 accumulator | 2 flags | 4 divide unit | 8 flags but VCO>" poisons only these (default: all) */
@@ -915,6 +931,9 @@ static void poison_regs(uint32_t live)
             }
         }
     }
+    vm &= ~live_v;
+    if (live_v && (xm & 2))                         /* (the VCO carry is among what the build keeps) */
+        xm = (xm & ~2u) | 8;
     for (i = 1; i < 32; i++)
         if (sm >> i & 1)
             K.v.sr[i] = 0xdead0000u | i;
@@ -1149,7 +1168,9 @@ static int native_run(struct armlet_ctx *c, const struct hle_ucode *uc, int reco
         return rc;
     }
     if (K.poison && (!K.cut || getenv("HLE_POISON_SEL")))   /* (a cut task goes on in a later call: its registers are live; only the selection of HLE_POISON_SEL, the ones that are not, is filled) */
-        poison_regs(uc->flags & HLE_F_REGS_LIVE ? uc->live_sregs : 0);
+        poison_regs(uc->flags & HLE_F_REGS_LIVE ? uc->live_sregs : 0, uc->live_vregs);
+    if (!uc->live_vregs)
+        vregs_event(2);
     if (MUT(755, (uc->flags & HLE_F_VCO_CLEAR) && !K.cut, 0))    /* (after the poison: what a declined task then starts from) */
         memset(K.v.flags[0], 0, sizeof K.v.flags[0]);
     *K.v.pc = K.end_pc;
@@ -1370,7 +1391,7 @@ double armlet_hle_dmabench(const struct hle_ucode *uc, const PrspNativeSnap *bef
     uint64_t t0;
     init_once();
     K.verify = 0;
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     memset(&t, 0, sizeof(t));
     t.dmem = K.v.dmem;
     t.imem = K.v.imem;
@@ -1418,7 +1439,7 @@ double armlet_hle_bench(const struct hle_ucode *uc, const PrspNativeSnap *before
     K.verify = 0;
     for (i = 0; i < iters; i++) {
         uint64_t t0;
-        prsp_native_load(before);
+        prsp_native_load(before); vregs_event(1);
         prsp_native_resync();
         t0 = now_ns();
         if (native_run(NULL, uc, 0, 0) != HLE_OK)
@@ -1456,7 +1477,7 @@ int armlet_hle_harness(const struct hle_ucode *uc, const PrspNativeSnap *before,
 
     init_once();
     K.verify = 0;
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     t0 = now_ns();
     rc = native_run(NULL, uc, 1, 0);
     if (res) {
@@ -1476,7 +1497,7 @@ int armlet_hle_harness(const struct hle_ucode *uc, const PrspNativeSnap *before,
     {   /* the same run again with nothing recording (the fast DMA paths of hle_dma_read / hle_dma_write): the same end state and the same commit log */
         uint64_t d0 = log_digest();
         PrspNativeSnap *sj = K.sj;
-        prsp_native_load(before);
+        prsp_native_load(before); vregs_event(1);
         if (native_run(NULL, uc, 0, 0) != HLE_OK) {
             r.count++;
             rep(&r, "  the run without recording declined: %s\n", K.why ? K.why : "?");
@@ -1513,7 +1534,7 @@ int armlet_hle_harness_jit(const struct hle_ucode *uc, const PrspNativeSnap *bef
 
     init_once();
     K.verify = 0;
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     t0 = now_ns();
     rc = native_run(NULL, uc, 1, 0);
     if (res) {
@@ -1535,7 +1556,7 @@ int armlet_hle_harness_jit(const struct hle_ucode *uc, const PrspNativeSnap *bef
     sandbox_off();
     prsp_native_record(0);
     armlet_event_listener = NULL;
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     prsp_native_resync();
     side_reset(1, uc);
     K.cur_ev = 1;
@@ -1601,7 +1622,7 @@ static int probe_pair(const struct hle_ucode *uc, const PrspNativeSnap *before, 
             abort();
         win_cap = (win_hi - win_lo) + (win2_hi - win2_lo);
     }
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     prsp_native_resync();
     t0 = now_ns();
     rc = native_run(NULL, uc, 1, 0);
@@ -1609,7 +1630,7 @@ static int probe_pair(const struct hle_ucode *uc, const PrspNativeSnap *before, 
     if (rc != HLE_OK) {
         out->status = HLE_PROBE_DECLINED;
         out->why = K.why ? K.why : "(no reason)";
-        prsp_native_load(before);
+        prsp_native_load(before); vregs_event(1);
         prsp_native_resync();
         return out->status;
     }
@@ -1667,7 +1688,7 @@ static int probe_pair(const struct hle_ucode *uc, const PrspNativeSnap *before, 
     sandbox_off();
     prsp_native_record(0);
     armlet_event_listener = NULL;
-    prsp_native_load(before);
+    prsp_native_load(before); vregs_event(1);
     prsp_native_resync();
     side_reset(1, uc);
     K.cur_ev = 1;
