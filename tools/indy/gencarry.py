@@ -155,6 +155,41 @@ class Ovl:
         return out
 
 
+class Vtx24(Vtx):
+    """one vertex of the transform by the second matrix (overlay 24; from the dump at its pc 0xde0 through the vertex code at 0x8bc back to 0xe08), executed with labels"""
+    kind = "vtx24"
+
+    def __init__(self, W, line, taint=True):
+        self.args = (W, line)
+        e = TEmu(W, taint=taint)
+        e.load_dump(line)
+        try:
+            self.stop = e.run({0xe08, 0x60, 0x1d8, 0xb10}, limit=400)
+        except RuntimeError:
+            self.stop = -1
+        self.e, self.junk = e, None
+        self.path = tuple(pc for _, pc, _ in e.log)
+        if self.path[:10] != (0xde0, 0xde4, 0xde8, 0xdec, 0xdf0, 0xdf4, 0xdf8, 0xdfc, 0xe00, 0xe04) or 0x8bc not in self.path:
+            self.stop = -1
+
+
+def entry_expr_vtx24(lab):
+    if lab[0] != "v":
+        return None
+    r, k = lab[1], lab[2]
+    if r in (26, 27) and k < 3:
+        return "x->v[%d][%d]" % (r, k)
+    if r == 2:
+        return "hle_dm16(t, p + %d)" % (2 * k) if k < 4 else "x->v[2][%d]" % k      # (the position is loaded into the first half only: the second is what was there)
+    if 8 <= r <= 15:
+        return "hle_dm16(t, 0x%03x)" % (0xe40 + 8 * (r - 8) + 2 * (k & 3))
+    if r in (0, 1):
+        return "hle_dm16(t, 0x%03x)" % (0x130 + 8 * r + 2 * (k & 3))
+    if r == 19 and k == 0:
+        return "hle_dm16(t, 0x14e)"
+    return None
+
+
 def entry_expr_vtx(lab):
     """the DMEM source of what the last pair's code reads from registers the load's prologue (or the pair before) filled; None: not known"""
     if lab[0] != "v":
@@ -196,13 +231,13 @@ def gen_func(name, items, out):
                     need[lab[1]].add(lab[2])
                 elif not (lab[0] == "v" and lab[1] in CONST):
                     entry.add(lab)
-                    if kind != "vtx" or (lab[0] == "v" and lab[1] in (26, 27)):     # (a vertex pair reads the matrix rows from DMEM, not from X)
+                    if kind not in ("vtx", "vtx24") or (lab[0] == "v" and lab[1] in (26, 27)):     # (a vertex pair reads the matrix rows from DMEM, not from X)
                         tdeps[tg].add(lab)
     pre = []
     for x in sorted(entry, key=str):
         if x in GROUP_OF and kind in ("tri", "ovl"):
             continue
-        ex = entry_expr_vtx(x) if kind == "vtx" else None
+        ex = entry_expr_vtx(x) if kind == "vtx" else entry_expr_vtx24(x) if kind == "vtx24" else None
         if ex is None:
             raise SystemExit("%s: the slice reads entry state that is neither X nor a known DMEM value: %s" % (name, x))
         pre.append("V[%d][%d] = %s;" % (x[1], x[2], ex))
@@ -217,6 +252,8 @@ def gen_func(name, items, out):
         P("static void indy_carry_%s(struct indy_vx *x, struct hle_task *t, const uint32_t *r)" % name)
     else:
         P("static void indy_carry_%s(struct indy_vx *x, struct hle_task *t, unsigned p)" % name)
+    if kind == "vtx24":
+        items[0].path = items[0].path
     P("{")
     P("    uint16_t V[32][8];")
     P("    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };")
@@ -420,6 +457,21 @@ def load_runs(runs):
                     ovl[o.path].append(o)
                 else:
                     early["overlay to %x" % o.stop] += 1
+            for i, l in enumerate(lines):
+                if not l.startswith("VD de0"):
+                    continue
+                loc = {}
+                for q in lines[i + 1:i + 400]:
+                    if q.startswith("T "):
+                        f = q.split()
+                        pc = int(f[1], 16)
+                        if pc >= 0xd60 and pc not in loc:
+                            loc[pc] = int(f[2], 16)
+                Wl = dict(W)
+                Wl.update(loc)
+                o = Vtx24(Wl, l, taint=False)
+                if o.stop == 0xe08:
+                    vtx[("24",) + o.path].append(o)
     return tri, vtx, ovl, early
 
 
@@ -436,7 +488,7 @@ def main():
         ni, nl = gen_func(name, items, out)
         print("triangle %s: %d executions, path of %d instructions, slice %d instructions / %d lane operations" % (name, len(items), len(path), ni, nl))
     for n, (path, items) in enumerate(sorted(vtx.items(), key=lambda kv: -len(kv[1]))):
-        name = "vtx" + ("_fog" if 0x978 in path else "") + ("_odd" if 0x9c0 not in path else "")
+        name = ("vtx24" if path[0] == "24" else "vtx") + ("_fog" if 0x978 in path else "") + ("_odd" if 0x9c0 not in path and path[0] != "24" else "")
         if name in names:
             raise SystemExit("two paths for %s" % name)
         names[name] = path
@@ -451,7 +503,8 @@ def main():
     # the triangle paths by index: untextured << 3 | parity << 2 | bit 12 << 1 | z
     idx = {"p": 4, "n": 0, "b": 2, "s": 0, "z": 1, "f": 0, "u": 8}
     out.append("#define INDY_CARRY_TRI(X) " + " ".join("X(%d, %s)" % (idx[n[0]] | idx[n[1]] | idx[n[2]], n) for n in sorted(names) if not n.startswith("vtx") and not n.startswith("texgen")))
-    out.append("#define INDY_CARRY_VTX(X) " + " ".join("X(%d, %s)" % (("_fog" in n) * 2 + ("_odd" in n), n) for n in sorted(names) if n.startswith("vtx")))
+    out.append("#define INDY_CARRY_VTX(X) " + " ".join("X(%d, %s)" % (("_fog" in n) * 2 + ("_odd" in n), n) for n in sorted(names) if n.startswith("vtx") and not n.startswith("vtx24")))
+    out.append("#define INDY_CARRY_VTX24(X) " + " ".join("X(%d, %s)" % ("_fog" in n, n) for n in sorted(names) if n.startswith("vtx24")))
     open(out_path, "w").write("\n".join(out) + "\n")
 
 

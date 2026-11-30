@@ -3511,6 +3511,688 @@ static void indy_carry_nbz(struct indy_vx *x, struct hle_task *t, const unsigned
 /* nbz: the groups of X each group of the result is computed from */
 static const uint8_t indy_carry_nbz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_MEM | IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO };
 
+static void indy_carry_nuz(struct indy_vx *x, struct hle_task *t, const unsigned *c, const unsigned *s, uint16_t *junk)
+{
+    uint16_t V[32][8];
+    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    unsigned CO[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, CC[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, k;
+    unsigned dout = 0, din = 0, dp = 0;
+    (void)dout; (void)din; (void)dp; (void)A; (void)CC;
+    memset(V, 0, sizeof V);                         /* (an instruction is emitted for the lanes that matter; a side effect of it may read one that does not) */
+    for (k = 0; k < 8; k++) { V[30][k] = hle_dm16(t, 0x30 + 2 * k); V[31][k] = hle_dm16(t, 0x40 + 2 * k); }
+    (void)c; (void)s; (void)junk;
+    V[7][0] = x->v[7][0];
+    V[7][2] = x->v[7][2];
+    V[7][4] = x->v[7][4];
+    V[7][6] = x->v[7][6];
+    V[7][7] = x->v[7][7];
+    V[8][0] = x->v[8][0];
+    V[8][2] = x->v[8][2];
+    V[8][4] = x->v[8][4];
+    V[8][6] = x->v[8][6];
+    V[8][7] = x->v[8][7];
+    V[13][2] = x->v[13][2];
+    V[13][6] = x->v[13][6];
+    V[14][2] = x->v[14][2];
+    V[14][6] = x->v[14][6];
+    V[15][2] = x->v[15][2];
+    V[15][6] = x->v[15][6];
+    V[26][0] = x->v[26][0];
+    V[26][1] = x->v[26][1];
+    V[26][2] = x->v[26][2];
+    V[27][0] = x->v[27][0];
+    V[27][1] = x->v[27][1];
+    V[27][2] = x->v[27][2];
+    V[0][6] = x->v[0][6];
+    V[0][7] = x->v[0][7];
+    CO[1] = x->vco1;
+    V[13][0] = hle_dm16(t, c[0] + 24);
+    V[13][1] = hle_dm16(t, c[0] + 26);
+    V[14][0] = hle_dm16(t, c[1] + 24);
+    V[14][1] = hle_dm16(t, c[1] + 26);
+    V[15][0] = hle_dm16(t, c[2] + 24);
+    V[15][1] = hle_dm16(t, c[2] + 26);
+    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[14][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[10][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[13][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[12][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[13][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[12][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[13][2] - (int16_t)V[14][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[12][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[13][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[12][6] = LCLAMP(r_); CO[6] = 0; }
+    A[0] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][0] * (int16_t)V[10][1]) << 16)); V[16][0] = LMID(A[0]);
+    A[1] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][1] * (int16_t)V[10][1]) << 16)); V[16][1] = LMID(A[1]);
+    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[10][1]) << 16)); V[16][2] = LMID(A[2]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][0] * (int16_t)V[9][1]) << 16)); V[16][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][1] * (int16_t)V[9][1]) << 16)); V[16][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][2] * (int16_t)V[9][1]) << 16)); V[16][2] = LMID(A[2]);
+    V[28][0] = (uint16_t)((uint64_t)A[0] >> 16);
+    V[28][1] = (uint16_t)((uint64_t)A[1] >> 16);
+    V[28][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[29][0] = (uint16_t)((uint64_t)A[0] >> 32);
+    V[29][1] = (uint16_t)((uint64_t)A[1] >> 32);
+    V[29][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[15][0] = hle_dm16(t, s[2] + 24);
+    V[15][1] = hle_dm16(t, s[2] + 26);
+    V[14][0] = hle_dm16(t, s[1] + 24);
+    V[14][1] = hle_dm16(t, s[1] + 26);
+    V[13][0] = hle_dm16(t, s[0] + 24);
+    V[13][1] = hle_dm16(t, s[0] + 26);
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[4][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[4][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[4][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
+    V[29][3] = V[29][0];
+    V[28][3] = V[28][0];
+    V[4][2] = V[10][0];
+    V[4][3] = V[10][1];
+    V[4][4] = V[9][0];
+    V[4][5] = V[9][1];
+    V[27][3] = (uint16_t)dout; din = V[29][3]; dp = 1;
+    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][3]) : (int32_t)(int16_t)V[28][3])); V[26][3] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[27][3] = (uint16_t)dout; din = V[29][7]; dp = 1;
+    A[0] = L48((int64_t)V[26][0] * (int16_t)V[30][2]); V[26][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)V[26][1] * (int16_t)V[30][2]); V[26][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)V[26][2] * (int16_t)V[30][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)V[26][3] * (int16_t)V[30][2]); V[26][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[30][2]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[30][2]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[30][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[30][2]) << 16)); V[27][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[26][3] = LLOW(A[3]);
+    CO[0] = 0; A[0] = LSETLO(A[0], 0); V[22][0] = 0;
+    CO[1] = 0; A[1] = LSETLO(A[1], 0); V[22][1] = 0;
+    CO[2] = 0; A[2] = LSETLO(A[2], 0); V[22][2] = 0;
+    CO[3] = 0; A[3] = LSETLO(A[3], 0); V[22][3] = 0;
+    { uint32_t r_ = (uint32_t)V[22][0] + V[30][2]; CO[0] = r_ >> 16; A[0] = LSETLO(A[0], r_); V[23][0] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][1] + V[30][2]; CO[1] = r_ >> 16; A[1] = LSETLO(A[1], r_); V[23][1] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][2] + V[30][2]; CO[2] = r_ >> 16; A[2] = LSETLO(A[2], r_); V[23][2] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][3] + V[30][2]; CO[3] = r_ >> 16; A[3] = LSETLO(A[3], r_); V[23][3] = (uint16_t)r_; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[28][0]) >> 16)); V[24][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[28][1]) >> 16)); V[24][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[28][2]) >> 16)); V[24][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[28][3]) >> 16)); V[24][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[28][0]); V[24][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[28][1]); V[24][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[28][2]); V[24][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[28][3]); V[24][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[29][0]); V[24][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[29][1]); V[24][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[29][2]); V[24][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[29][3]); V[24][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[29][0]) << 16)); V[25][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[29][1]) << 16)); V[25][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[29][2]) << 16)); V[25][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[29][3]) << 16)); V[25][3] = LMID(A[3]);
+    { int32_t r_ = (int32_t)V[22][0] - (int32_t)V[24][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[24][0] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][1] - (int32_t)V[24][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[24][1] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[24][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][3] - (int32_t)V[24][3]; CO[3] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[3] = LSETLO(A[3], r_); V[24][3] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[23][0] - (int16_t)V[25][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[25][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[23][1] - (int16_t)V[25][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[25][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[25][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[23][3] - (int16_t)V[25][3] - (int32_t)(CO[3] & 1); A[3] = LSETLO(A[3], r_); V[25][3] = LCLAMP(r_); CO[3] = 0; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[24][0]) >> 16)); V[22][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[24][1]) >> 16)); V[22][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[24][2]) >> 16)); V[22][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[24][3]) >> 16)); V[22][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[24][0]); V[23][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[24][1]); V[23][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[24][2]); V[23][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[24][3]); V[23][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[25][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[25][1]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[25][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[25][3]); V[26][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[25][0]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[25][1]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[25][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[25][3]) << 16)); V[27][3] = LMID(A[3]);
+    A[4] = L48((int64_t)(int16_t)V[4][4] * V[30][3]); V[9][4] = LMID(A[4]);
+    A[6] = L48((int64_t)(int16_t)V[4][6] * V[30][3]); V[9][6] = LMID(A[6]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[10][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[10][6] = LLOW(A[6]);
+    { uint32_t q_ = hle_rcp32((int32_t)(int16_t)V[4][5]); V[8][5] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[7][5] = (uint16_t)dout; din = V[30][0]; dp = 1;
+    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[31][4]) >> 16)); V[8][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[31][4]) >> 16)); V[8][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[31][4]) >> 16)); V[8][4] = LLOW(A[4]);
+    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[31][4]) >> 16)); V[8][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[31][4]) >> 16)); V[8][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[31][4]) >> 16)); V[8][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[31][4]); V[7][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[31][4]); V[7][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[31][4]); V[7][4] = LMID(A[4]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[31][4]); V[7][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[31][4]); V[7][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[31][4]); V[7][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[8][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
+    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][2] * (int16_t)V[30][5]) << 16)); V[4][2] = LMID(A[2]);
+    A[3] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][3] * (int16_t)V[30][5]) << 16)); V[4][3] = LMID(A[3]);
+    A[4] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][4] * (int16_t)V[30][5]) << 16)); V[4][4] = LMID(A[4]);
+    A[5] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][5] * (int16_t)V[30][5]) << 16)); V[4][5] = LMID(A[5]);
+    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[10][4]) >> 16)); V[1][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[10][6]) >> 16)); V[1][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[10][6]) >> 16)); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[10][4]); V[1][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[10][6]); V[1][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[10][6]); V[1][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[8][5] * (int16_t)V[9][4]); V[1][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[8][6] * (int16_t)V[9][6]); V[1][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[8][7] * (int16_t)V[9][6]); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][5] * (int16_t)V[9][4]) << 16)); V[0][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][6] * (int16_t)V[9][6]) << 16)); V[0][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][7] * (int16_t)V[9][6]) << 16)); V[0][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[1][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[1][7] = LLOW(A[7]);
+    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[30][3]) >> 16)); V[8][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[30][3]) >> 16)); V[8][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[30][3]) >> 16)); V[8][4] = LLOW(A[4]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[30][3]) >> 16)); V[8][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[30][3]) >> 16)); V[8][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[30][3]); V[7][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[30][3]); V[7][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[30][3]); V[7][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[30][3]); V[7][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[30][3]); V[7][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
+    A[5] = L48((int64_t)(((uint32_t)V[1][5] * V[30][3]) >> 16)); V[1][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[1][6] * V[30][3]) >> 16)); V[1][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[1][7] * V[30][3]) >> 16)); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[0][5] * V[30][3]); V[0][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[0][6] * V[30][3]); V[0][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[0][7] * V[30][3]); V[0][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
+    { int16_t a_ = (int16_t)V[0][5], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[5] = 0; A[5] = LSETLO(A[5], r_); V[0][5] = r_; }
+    { int16_t a_ = (int16_t)V[0][6], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[6] = 0; A[6] = LSETLO(A[6], r_); V[0][6] = r_; }
+    { int16_t a_ = (int16_t)V[0][7], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[0][7] = r_; }
+    { uint16_t r_ = (CC[2] & 1) ? V[20][2] : V[6][2]; CO[2] = 0; A[2] = LSETLO(A[2], r_); V[20][2] = r_; }
+    A[2] = LSETLO(A[2], 0); V[18][2] = 0;
+    V[25][2] = (uint16_t)(hle_dm8(t, s[2] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[16][2] = LCLAMP(r_); CO[2] = 0; }
+    V[15][2] = (uint16_t)(hle_dm8(t, s[0] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[24][2] = LCLAMP(r_); CO[2] = 0; }
+    V[23][2] = (uint16_t)(hle_dm8(t, s[1] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[5][2] = LCLAMP(r_); CO[2] = 0; }
+    A[2] = L48((int64_t)(int16_t)V[25][2] * V[30][7]); V[25][2] = LMID(A[2]);
+    A[2] = L48((int64_t)(int16_t)V[15][2] * V[30][7]); V[15][2] = LMID(A[2]);
+    A[2] = L48((int64_t)(int16_t)V[23][2] * V[30][7]); V[23][2] = LMID(A[2]);
+    V[16][6] = hle_dm16(t, 0xf9c);
+    V[15][6] = hle_dm16(t, 0xf94);
+    V[24][6] = hle_dm16(t, 0xfac);
+    V[23][6] = hle_dm16(t, 0xfa4);
+    V[5][6] = hle_dm16(t, 0xfbc);
+    V[25][6] = hle_dm16(t, 0xfb4);
+    { int32_t r_ = (int32_t)V[24][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[12][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[24][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[12][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[11][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[23][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[11][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[5][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[20][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[5][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[20][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[19][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[25][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[19][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[5][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[10][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[5][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[10][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[25][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[25][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[9][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[22][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[24][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[22][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[23][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[21][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[23][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[21][6] = LCLAMP(r_); CO[6] = 0; }
+    A[2] = L48((int64_t)V[10][2] * (int16_t)V[4][3]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[10][6] * (int16_t)V[4][3]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[4][3]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[4][3]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[22][2] * (int16_t)V[4][5]); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[22][6] * (int16_t)V[4][5]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][2] * (int16_t)V[4][5]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][6] * (int16_t)V[4][5]) << 16)); V[6][6] = LMID(A[6]);
+    V[9][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[9][6] = (uint16_t)((uint64_t)A[6] >> 32);
+    V[10][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[10][6] = (uint16_t)((uint64_t)A[6] >> 16);
+    A[2] = L48((int64_t)V[12][2] * (int16_t)V[4][4]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[12][6] * (int16_t)V[4][4]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[4][4]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[4][4]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[20][2] * (int16_t)V[4][2]); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[20][6] * (int16_t)V[4][2]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][2] * (int16_t)V[4][2]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][6] * (int16_t)V[4][2]) << 16)); V[6][6] = LMID(A[6]);
+    V[11][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[11][6] = (uint16_t)((uint64_t)A[6] >> 32);
+    V[12][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[12][6] = (uint16_t)((uint64_t)A[6] >> 16);
+    A[2] = L48((int64_t)(((uint32_t)V[10][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)(((uint32_t)V[10][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[26][3]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[26][3]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[27][3]); V[10][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[27][3]); V[10][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[27][3]) << 16)); V[9][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[27][3]) << 16)); V[9][6] = LMID(A[6]);
+    A[2] = L48((int64_t)(((uint32_t)V[12][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)(((uint32_t)V[12][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[11][2] * V[26][3]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[11][6] * V[26][3]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[12][2] * (int16_t)V[27][3]); V[12][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[12][6] * (int16_t)V[27][3]); V[12][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[27][3]) << 16)); V[11][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[27][3]) << 16)); V[11][6] = LMID(A[6]);
+    A[2] = L48((int64_t)V[12][2] * (int16_t)V[30][1]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[12][6] * (int16_t)V[30][1]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[30][1]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[30][1]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)(((uint32_t)V[10][2] * V[1][5]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)(((uint32_t)V[10][6] * V[1][5]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[1][5]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[1][5]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[0][5]); V[14][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[0][5]); V[14][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[0][5]) << 16)); V[13][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[0][5]) << 16)); V[13][6] = LMID(A[6]);
+    A[2] = L48((int64_t)V[14][2] * (int16_t)V[31][4]); V[14][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[14][6] * (int16_t)V[31][4]); V[14][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][2] * (int16_t)V[31][4]) << 16)); V[13][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][6] * (int16_t)V[31][4]) << 16)); V[13][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[14][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[14][6] = LLOW(A[6]);
+    A[2] = L48((int64_t)V[16][2] * (int16_t)V[31][4]); V[16][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[16][6] * (int16_t)V[31][4]); V[16][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][2] * (int16_t)V[31][4]) << 16)); V[15][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][6] * (int16_t)V[31][4]) << 16)); V[15][6] = LMID(A[6]);
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[6][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[17][1] = LCLAMP(r_); CO[1] = 0; }
+    x->v[7][0] = V[7][0];
+    x->v[7][2] = V[7][2];
+    x->v[7][4] = V[7][4];
+    x->v[7][6] = V[7][6];
+    x->v[7][7] = V[7][7];
+    x->v[8][0] = V[8][0];
+    x->v[8][2] = V[8][2];
+    x->v[8][4] = V[8][4];
+    x->v[8][6] = V[8][6];
+    x->v[8][7] = V[8][7];
+    x->v[13][2] = V[13][2];
+    x->v[13][6] = V[13][6];
+    x->v[14][2] = V[14][2];
+    x->v[14][6] = V[14][6];
+    x->v[15][2] = V[15][2];
+    x->v[15][6] = V[15][6];
+    x->v[26][0] = V[26][0];
+    x->v[26][1] = V[26][1];
+    x->v[26][2] = V[26][2];
+    x->v[27][0] = V[27][0];
+    x->v[27][1] = V[27][1];
+    x->v[27][2] = V[27][2];
+    x->v[0][6] = V[0][6];
+    x->v[0][7] = V[0][7];
+    x->vco1 = CO[1] & 1;
+}
+/* nuz: the groups of X each group of the result is computed from */
+static const uint8_t indy_carry_nuz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_SCR | IVX_VCO, IVX_V13 | IVX_V26 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_SCR, 0 };
+
+static void indy_carry_puz(struct indy_vx *x, struct hle_task *t, const unsigned *c, const unsigned *s, uint16_t *junk)
+{
+    uint16_t V[32][8];
+    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    unsigned CO[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, CC[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, k;
+    unsigned dout = 0, din = 0, dp = 0;
+    (void)dout; (void)din; (void)dp; (void)A; (void)CC;
+    memset(V, 0, sizeof V);                         /* (an instruction is emitted for the lanes that matter; a side effect of it may read one that does not) */
+    for (k = 0; k < 8; k++) { V[30][k] = hle_dm16(t, 0x30 + 2 * k); V[31][k] = hle_dm16(t, 0x40 + 2 * k); }
+    (void)c; (void)s; (void)junk;
+    V[7][0] = x->v[7][0];
+    V[7][2] = x->v[7][2];
+    V[7][4] = x->v[7][4];
+    V[7][6] = x->v[7][6];
+    V[7][7] = x->v[7][7];
+    V[8][0] = x->v[8][0];
+    V[8][2] = x->v[8][2];
+    V[8][4] = x->v[8][4];
+    V[8][6] = x->v[8][6];
+    V[8][7] = x->v[8][7];
+    V[13][2] = x->v[13][2];
+    V[13][6] = x->v[13][6];
+    V[14][2] = x->v[14][2];
+    V[14][6] = x->v[14][6];
+    V[15][2] = x->v[15][2];
+    V[15][6] = x->v[15][6];
+    V[26][0] = x->v[26][0];
+    V[26][1] = x->v[26][1];
+    V[26][2] = x->v[26][2];
+    V[27][0] = x->v[27][0];
+    V[27][1] = x->v[27][1];
+    V[27][2] = x->v[27][2];
+    V[0][6] = x->v[0][6];
+    V[0][7] = x->v[0][7];
+    CO[1] = x->vco1;
+    V[13][0] = hle_dm16(t, c[0] + 24);
+    V[13][1] = hle_dm16(t, c[0] + 26);
+    V[14][0] = hle_dm16(t, c[1] + 24);
+    V[14][1] = hle_dm16(t, c[1] + 26);
+    V[15][0] = hle_dm16(t, c[2] + 24);
+    V[15][1] = hle_dm16(t, c[2] + 26);
+    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[14][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[10][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[13][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[12][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[13][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[12][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[13][2] - (int16_t)V[14][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[12][2] = LCLAMP(r_); CO[2] = 0; }
+    A[0] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][0] * (int16_t)V[10][1]) << 16)); V[16][0] = LMID(A[0]);
+    A[1] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][1] * (int16_t)V[10][1]) << 16)); V[16][1] = LMID(A[1]);
+    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[10][1]) << 16)); V[16][2] = LMID(A[2]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][0] * (int16_t)V[9][1]) << 16)); V[16][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][1] * (int16_t)V[9][1]) << 16)); V[16][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][2] * (int16_t)V[9][1]) << 16)); V[16][2] = LMID(A[2]);
+    V[28][0] = (uint16_t)((uint64_t)A[0] >> 16);
+    V[28][1] = (uint16_t)((uint64_t)A[1] >> 16);
+    V[28][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[29][0] = (uint16_t)((uint64_t)A[0] >> 32);
+    V[29][1] = (uint16_t)((uint64_t)A[1] >> 32);
+    V[29][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[15][0] = hle_dm16(t, s[2] + 24);
+    V[15][1] = hle_dm16(t, s[2] + 26);
+    V[14][0] = hle_dm16(t, s[1] + 24);
+    V[14][1] = hle_dm16(t, s[1] + 26);
+    V[13][0] = hle_dm16(t, s[0] + 24);
+    V[13][1] = hle_dm16(t, s[0] + 26);
+    { int32_t r_ = (int32_t)V[30][0] - (int32_t)V[28][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[28][0] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[30][1] - (int32_t)V[28][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[28][1] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[30][2] - (int32_t)V[28][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[28][2] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[30][0] - (int16_t)V[29][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[29][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[30][1] - (int16_t)V[29][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[29][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[30][2] - (int16_t)V[29][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[29][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[30][6] - (int16_t)V[29][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[29][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[4][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[4][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[4][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
+    V[29][3] = V[29][0];
+    V[28][3] = V[28][0];
+    V[4][2] = V[10][0];
+    V[4][3] = V[10][1];
+    V[4][4] = V[9][0];
+    V[4][5] = V[9][1];
+    V[27][3] = (uint16_t)dout; din = V[29][3]; dp = 1;
+    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][3]) : (int32_t)(int16_t)V[28][3])); V[26][3] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[27][3] = (uint16_t)dout; din = V[29][7]; dp = 1;
+    A[0] = L48((int64_t)V[26][0] * (int16_t)V[30][2]); V[26][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)V[26][1] * (int16_t)V[30][2]); V[26][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)V[26][2] * (int16_t)V[30][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)V[26][3] * (int16_t)V[30][2]); V[26][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[30][2]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[30][2]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[30][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[30][2]) << 16)); V[27][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[26][3] = LLOW(A[3]);
+    CO[0] = 0; A[0] = LSETLO(A[0], 0); V[22][0] = 0;
+    CO[1] = 0; A[1] = LSETLO(A[1], 0); V[22][1] = 0;
+    CO[2] = 0; A[2] = LSETLO(A[2], 0); V[22][2] = 0;
+    CO[3] = 0; A[3] = LSETLO(A[3], 0); V[22][3] = 0;
+    { uint32_t r_ = (uint32_t)V[22][0] + V[30][2]; CO[0] = r_ >> 16; A[0] = LSETLO(A[0], r_); V[23][0] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][1] + V[30][2]; CO[1] = r_ >> 16; A[1] = LSETLO(A[1], r_); V[23][1] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][2] + V[30][2]; CO[2] = r_ >> 16; A[2] = LSETLO(A[2], r_); V[23][2] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][3] + V[30][2]; CO[3] = r_ >> 16; A[3] = LSETLO(A[3], r_); V[23][3] = (uint16_t)r_; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[28][0]) >> 16)); V[24][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[28][1]) >> 16)); V[24][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[28][2]) >> 16)); V[24][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[28][3]) >> 16)); V[24][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[28][0]); V[24][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[28][1]); V[24][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[28][2]); V[24][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[28][3]); V[24][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[29][0]); V[24][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[29][1]); V[24][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[29][2]); V[24][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[29][3]); V[24][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[29][0]) << 16)); V[25][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[29][1]) << 16)); V[25][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[29][2]) << 16)); V[25][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[29][3]) << 16)); V[25][3] = LMID(A[3]);
+    { int32_t r_ = (int32_t)V[22][0] - (int32_t)V[24][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[24][0] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][1] - (int32_t)V[24][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[24][1] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[24][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][3] - (int32_t)V[24][3]; CO[3] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[3] = LSETLO(A[3], r_); V[24][3] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[23][0] - (int16_t)V[25][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[25][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[23][1] - (int16_t)V[25][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[25][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[25][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[23][3] - (int16_t)V[25][3] - (int32_t)(CO[3] & 1); A[3] = LSETLO(A[3], r_); V[25][3] = LCLAMP(r_); CO[3] = 0; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[24][0]) >> 16)); V[22][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[24][1]) >> 16)); V[22][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[24][2]) >> 16)); V[22][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[24][3]) >> 16)); V[22][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[24][0]); V[23][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[24][1]); V[23][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[24][2]); V[23][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[24][3]); V[23][3] = LMID(A[3]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[25][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[25][1]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[25][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[25][3]); V[26][3] = LLOW(A[3]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[25][0]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[25][1]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[25][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[25][3]) << 16)); V[27][3] = LMID(A[3]);
+    A[4] = L48((int64_t)(int16_t)V[4][4] * V[30][3]); V[9][4] = LMID(A[4]);
+    A[6] = L48((int64_t)(int16_t)V[4][6] * V[30][3]); V[9][6] = LMID(A[6]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[10][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[10][6] = LLOW(A[6]);
+    { uint32_t q_ = hle_rcp32((int32_t)(int16_t)V[4][5]); V[8][5] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[7][5] = (uint16_t)dout; din = V[30][0]; dp = 1;
+    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[31][4]) >> 16)); V[8][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[31][4]) >> 16)); V[8][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[31][4]) >> 16)); V[8][4] = LLOW(A[4]);
+    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[31][4]) >> 16)); V[8][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[31][4]) >> 16)); V[8][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[31][4]) >> 16)); V[8][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[31][4]); V[7][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[31][4]); V[7][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[31][4]); V[7][4] = LMID(A[4]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[31][4]); V[7][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[31][4]); V[7][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[31][4]); V[7][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[8][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
+    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][2] * (int16_t)V[30][5]) << 16)); V[4][2] = LMID(A[2]);
+    A[3] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][3] * (int16_t)V[30][5]) << 16)); V[4][3] = LMID(A[3]);
+    A[4] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][4] * (int16_t)V[30][5]) << 16)); V[4][4] = LMID(A[4]);
+    A[5] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][5] * (int16_t)V[30][5]) << 16)); V[4][5] = LMID(A[5]);
+    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[10][4]) >> 16)); V[1][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[10][6]) >> 16)); V[1][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[10][6]) >> 16)); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[10][4]); V[1][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[10][6]); V[1][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[10][6]); V[1][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[8][5] * (int16_t)V[9][4]); V[1][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[8][6] * (int16_t)V[9][6]); V[1][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[8][7] * (int16_t)V[9][6]); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][5] * (int16_t)V[9][4]) << 16)); V[0][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][6] * (int16_t)V[9][6]) << 16)); V[0][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][7] * (int16_t)V[9][6]) << 16)); V[0][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[1][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[1][7] = LLOW(A[7]);
+    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[30][3]) >> 16)); V[8][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[30][3]) >> 16)); V[8][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[30][3]) >> 16)); V[8][4] = LLOW(A[4]);
+    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[30][3]) >> 16)); V[8][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[30][3]) >> 16)); V[8][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[30][3]); V[7][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[30][3]); V[7][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[30][3]); V[7][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[30][3]); V[7][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[30][3]); V[7][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
+    A[5] = L48((int64_t)(((uint32_t)V[1][5] * V[30][3]) >> 16)); V[1][5] = LLOW(A[5]);
+    A[6] = L48((int64_t)(((uint32_t)V[1][6] * V[30][3]) >> 16)); V[1][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[1][7] * V[30][3]) >> 16)); V[1][7] = LLOW(A[7]);
+    A[5] = L48(A[5] + (int64_t)(int16_t)V[0][5] * V[30][3]); V[0][5] = LMID(A[5]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[0][6] * V[30][3]); V[0][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[0][7] * V[30][3]); V[0][7] = LMID(A[7]);
+    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
+    { int16_t a_ = (int16_t)V[0][5], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[5] = 0; A[5] = LSETLO(A[5], r_); V[0][5] = r_; }
+    { int16_t a_ = (int16_t)V[0][6], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[6] = 0; A[6] = LSETLO(A[6], r_); V[0][6] = r_; }
+    { int16_t a_ = (int16_t)V[0][7], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[0][7] = r_; }
+    { uint16_t r_ = (CC[2] & 1) ? V[20][2] : V[6][2]; CO[2] = 0; A[2] = LSETLO(A[2], r_); V[20][2] = r_; }
+    A[2] = LSETLO(A[2], 0); V[18][2] = 0;
+    V[25][2] = (uint16_t)(hle_dm8(t, s[2] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[16][2] = LCLAMP(r_); CO[2] = 0; }
+    V[15][2] = (uint16_t)(hle_dm8(t, s[0] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[24][2] = LCLAMP(r_); CO[2] = 0; }
+    V[23][2] = (uint16_t)(hle_dm8(t, s[1] + 18) << 7);
+    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[5][2] = LCLAMP(r_); CO[2] = 0; }
+    A[2] = L48((int64_t)(int16_t)V[25][2] * V[30][7]); V[25][2] = LMID(A[2]);
+    A[2] = L48((int64_t)(int16_t)V[15][2] * V[30][7]); V[15][2] = LMID(A[2]);
+    A[2] = L48((int64_t)(int16_t)V[23][2] * V[30][7]); V[23][2] = LMID(A[2]);
+    V[16][6] = hle_dm16(t, 0xf9c);
+    V[15][6] = hle_dm16(t, 0xf94);
+    V[24][6] = hle_dm16(t, 0xfac);
+    V[23][6] = hle_dm16(t, 0xfa4);
+    V[5][6] = hle_dm16(t, 0xfbc);
+    V[25][6] = hle_dm16(t, 0xfb4);
+    { int32_t r_ = (int32_t)V[24][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[12][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[24][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[12][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[11][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[23][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[11][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[5][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[20][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[5][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[20][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[19][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[25][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[19][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[5][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[10][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[5][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[10][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[25][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[25][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[9][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[22][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[24][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[22][6] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[23][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[21][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[23][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[21][6] = LCLAMP(r_); CO[6] = 0; }
+    A[2] = L48((int64_t)V[10][2] * (int16_t)V[4][3]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[10][6] * (int16_t)V[4][3]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[4][3]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[4][3]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[22][2] * (int16_t)V[4][5]); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[22][6] * (int16_t)V[4][5]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][2] * (int16_t)V[4][5]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][6] * (int16_t)V[4][5]) << 16)); V[6][6] = LMID(A[6]);
+    V[9][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[9][6] = (uint16_t)((uint64_t)A[6] >> 32);
+    V[10][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[10][6] = (uint16_t)((uint64_t)A[6] >> 16);
+    A[2] = L48((int64_t)V[12][2] * (int16_t)V[4][4]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[12][6] * (int16_t)V[4][4]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[4][4]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[4][4]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[20][2] * (int16_t)V[4][2]); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[20][6] * (int16_t)V[4][2]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][2] * (int16_t)V[4][2]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][6] * (int16_t)V[4][2]) << 16)); V[6][6] = LMID(A[6]);
+    V[11][2] = (uint16_t)((uint64_t)A[2] >> 32);
+    V[11][6] = (uint16_t)((uint64_t)A[6] >> 32);
+    V[12][2] = (uint16_t)((uint64_t)A[2] >> 16);
+    V[12][6] = (uint16_t)((uint64_t)A[6] >> 16);
+    A[2] = L48((int64_t)(((uint32_t)V[10][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)(((uint32_t)V[10][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[26][3]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[26][3]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[27][3]); V[10][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[27][3]); V[10][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[27][3]) << 16)); V[9][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[27][3]) << 16)); V[9][6] = LMID(A[6]);
+    A[2] = L48((int64_t)(((uint32_t)V[12][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)(((uint32_t)V[12][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[11][2] * V[26][3]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[11][6] * V[26][3]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[12][2] * (int16_t)V[27][3]); V[12][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[12][6] * (int16_t)V[27][3]); V[12][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[27][3]) << 16)); V[11][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[27][3]) << 16)); V[11][6] = LMID(A[6]);
+    A[2] = L48((int64_t)V[12][2] * (int16_t)V[30][1]); V[6][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[12][6] * (int16_t)V[30][1]); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[30][1]) << 16)); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[30][1]) << 16)); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)(((uint32_t)V[10][2] * V[1][5]) >> 16)); V[6][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)(((uint32_t)V[10][6] * V[1][5]) >> 16)); V[6][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[1][5]); V[6][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[1][5]); V[6][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[0][5]); V[14][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[0][5]); V[14][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[0][5]) << 16)); V[13][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[0][5]) << 16)); V[13][6] = LMID(A[6]);
+    A[2] = L48((int64_t)V[14][2] * (int16_t)V[31][4]); V[14][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[14][6] * (int16_t)V[31][4]); V[14][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][2] * (int16_t)V[31][4]) << 16)); V[13][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][6] * (int16_t)V[31][4]) << 16)); V[13][6] = LMID(A[6]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[14][2] = LLOW(A[2]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[14][6] = LLOW(A[6]);
+    A[2] = L48((int64_t)V[16][2] * (int16_t)V[31][4]); V[16][2] = LLOW(A[2]);
+    A[6] = L48((int64_t)V[16][6] * (int16_t)V[31][4]); V[16][6] = LLOW(A[6]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][2] * (int16_t)V[31][4]) << 16)); V[15][2] = LMID(A[2]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][6] * (int16_t)V[31][4]) << 16)); V[15][6] = LMID(A[6]);
+    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[6][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[17][1] = LCLAMP(r_); CO[1] = 0; }
+    x->v[7][0] = V[7][0];
+    x->v[7][2] = V[7][2];
+    x->v[7][4] = V[7][4];
+    x->v[7][6] = V[7][6];
+    x->v[7][7] = V[7][7];
+    x->v[8][0] = V[8][0];
+    x->v[8][2] = V[8][2];
+    x->v[8][4] = V[8][4];
+    x->v[8][6] = V[8][6];
+    x->v[8][7] = V[8][7];
+    x->v[13][2] = V[13][2];
+    x->v[13][6] = V[13][6];
+    x->v[14][2] = V[14][2];
+    x->v[14][6] = V[14][6];
+    x->v[15][2] = V[15][2];
+    x->v[15][6] = V[15][6];
+    x->v[26][0] = V[26][0];
+    x->v[26][1] = V[26][1];
+    x->v[26][2] = V[26][2];
+    x->v[27][0] = V[27][0];
+    x->v[27][1] = V[27][1];
+    x->v[27][2] = V[27][2];
+    x->v[0][6] = V[0][6];
+    x->v[0][7] = V[0][7];
+    x->vco1 = CO[1] & 1;
+}
+/* puz: the groups of X each group of the result is computed from */
+static const uint8_t indy_carry_puz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_SCR | IVX_VCO, IVX_V13 | IVX_V26 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_SCR, 0 };
+
 static void indy_carry_pbz(struct indy_vx *x, struct hle_task *t, const unsigned *c, const unsigned *s, uint16_t *junk)
 {
     uint16_t V[32][8];
@@ -4248,688 +4930,6 @@ static void indy_carry_pbz(struct indy_vx *x, struct hle_task *t, const unsigned
 /* pbz: the groups of X each group of the result is computed from */
 static const uint8_t indy_carry_pbz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_MEM | IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO, IVX_V13 | IVX_V26 | IVX_V78 | IVX_VCO };
 
-static void indy_carry_nuz(struct indy_vx *x, struct hle_task *t, const unsigned *c, const unsigned *s, uint16_t *junk)
-{
-    uint16_t V[32][8];
-    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-    unsigned CO[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, CC[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, k;
-    unsigned dout = 0, din = 0, dp = 0;
-    (void)dout; (void)din; (void)dp; (void)A; (void)CC;
-    memset(V, 0, sizeof V);                         /* (an instruction is emitted for the lanes that matter; a side effect of it may read one that does not) */
-    for (k = 0; k < 8; k++) { V[30][k] = hle_dm16(t, 0x30 + 2 * k); V[31][k] = hle_dm16(t, 0x40 + 2 * k); }
-    (void)c; (void)s; (void)junk;
-    V[7][0] = x->v[7][0];
-    V[7][2] = x->v[7][2];
-    V[7][4] = x->v[7][4];
-    V[7][6] = x->v[7][6];
-    V[7][7] = x->v[7][7];
-    V[8][0] = x->v[8][0];
-    V[8][2] = x->v[8][2];
-    V[8][4] = x->v[8][4];
-    V[8][6] = x->v[8][6];
-    V[8][7] = x->v[8][7];
-    V[13][2] = x->v[13][2];
-    V[13][6] = x->v[13][6];
-    V[14][2] = x->v[14][2];
-    V[14][6] = x->v[14][6];
-    V[15][2] = x->v[15][2];
-    V[15][6] = x->v[15][6];
-    V[26][0] = x->v[26][0];
-    V[26][1] = x->v[26][1];
-    V[26][2] = x->v[26][2];
-    V[27][0] = x->v[27][0];
-    V[27][1] = x->v[27][1];
-    V[27][2] = x->v[27][2];
-    V[0][6] = x->v[0][6];
-    V[0][7] = x->v[0][7];
-    CO[1] = x->vco1;
-    V[13][0] = hle_dm16(t, c[0] + 24);
-    V[13][1] = hle_dm16(t, c[0] + 26);
-    V[14][0] = hle_dm16(t, c[1] + 24);
-    V[14][1] = hle_dm16(t, c[1] + 26);
-    V[15][0] = hle_dm16(t, c[2] + 24);
-    V[15][1] = hle_dm16(t, c[2] + 26);
-    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[14][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[10][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[13][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[12][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[13][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[12][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[13][2] - (int16_t)V[14][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[12][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[13][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[12][6] = LCLAMP(r_); CO[6] = 0; }
-    A[0] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][0] * (int16_t)V[10][1]) << 16)); V[16][0] = LMID(A[0]);
-    A[1] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][1] * (int16_t)V[10][1]) << 16)); V[16][1] = LMID(A[1]);
-    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[10][1]) << 16)); V[16][2] = LMID(A[2]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][0] * (int16_t)V[9][1]) << 16)); V[16][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][1] * (int16_t)V[9][1]) << 16)); V[16][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][2] * (int16_t)V[9][1]) << 16)); V[16][2] = LMID(A[2]);
-    V[28][0] = (uint16_t)((uint64_t)A[0] >> 16);
-    V[28][1] = (uint16_t)((uint64_t)A[1] >> 16);
-    V[28][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[29][0] = (uint16_t)((uint64_t)A[0] >> 32);
-    V[29][1] = (uint16_t)((uint64_t)A[1] >> 32);
-    V[29][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[15][0] = hle_dm16(t, s[2] + 24);
-    V[15][1] = hle_dm16(t, s[2] + 26);
-    V[14][0] = hle_dm16(t, s[1] + 24);
-    V[14][1] = hle_dm16(t, s[1] + 26);
-    V[13][0] = hle_dm16(t, s[0] + 24);
-    V[13][1] = hle_dm16(t, s[0] + 26);
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[4][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[4][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[4][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
-    V[29][3] = V[29][0];
-    V[28][3] = V[28][0];
-    V[4][2] = V[10][0];
-    V[4][3] = V[10][1];
-    V[4][4] = V[9][0];
-    V[4][5] = V[9][1];
-    V[27][3] = (uint16_t)dout; din = V[29][3]; dp = 1;
-    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][3]) : (int32_t)(int16_t)V[28][3])); V[26][3] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
-    V[27][3] = (uint16_t)dout; din = V[29][7]; dp = 1;
-    A[0] = L48((int64_t)V[26][0] * (int16_t)V[30][2]); V[26][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)V[26][1] * (int16_t)V[30][2]); V[26][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)V[26][2] * (int16_t)V[30][2]); V[26][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)V[26][3] * (int16_t)V[30][2]); V[26][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[30][2]) << 16)); V[27][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[30][2]) << 16)); V[27][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[30][2]) << 16)); V[27][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[30][2]) << 16)); V[27][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[26][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[26][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[26][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[26][3] = LLOW(A[3]);
-    CO[0] = 0; A[0] = LSETLO(A[0], 0); V[22][0] = 0;
-    CO[1] = 0; A[1] = LSETLO(A[1], 0); V[22][1] = 0;
-    CO[2] = 0; A[2] = LSETLO(A[2], 0); V[22][2] = 0;
-    CO[3] = 0; A[3] = LSETLO(A[3], 0); V[22][3] = 0;
-    { uint32_t r_ = (uint32_t)V[22][0] + V[30][2]; CO[0] = r_ >> 16; A[0] = LSETLO(A[0], r_); V[23][0] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][1] + V[30][2]; CO[1] = r_ >> 16; A[1] = LSETLO(A[1], r_); V[23][1] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][2] + V[30][2]; CO[2] = r_ >> 16; A[2] = LSETLO(A[2], r_); V[23][2] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][3] + V[30][2]; CO[3] = r_ >> 16; A[3] = LSETLO(A[3], r_); V[23][3] = (uint16_t)r_; }
-    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[28][0]) >> 16)); V[24][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[28][1]) >> 16)); V[24][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[28][2]) >> 16)); V[24][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[28][3]) >> 16)); V[24][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[28][0]); V[24][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[28][1]); V[24][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[28][2]); V[24][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[28][3]); V[24][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[29][0]); V[24][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[29][1]); V[24][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[29][2]); V[24][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[29][3]); V[24][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[29][0]) << 16)); V[25][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[29][1]) << 16)); V[25][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[29][2]) << 16)); V[25][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[29][3]) << 16)); V[25][3] = LMID(A[3]);
-    { int32_t r_ = (int32_t)V[22][0] - (int32_t)V[24][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[24][0] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][1] - (int32_t)V[24][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[24][1] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[24][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][3] - (int32_t)V[24][3]; CO[3] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[3] = LSETLO(A[3], r_); V[24][3] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[23][0] - (int16_t)V[25][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[25][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[23][1] - (int16_t)V[25][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[25][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[25][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[23][3] - (int16_t)V[25][3] - (int32_t)(CO[3] & 1); A[3] = LSETLO(A[3], r_); V[25][3] = LCLAMP(r_); CO[3] = 0; }
-    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[24][0]) >> 16)); V[22][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[24][1]) >> 16)); V[22][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[24][2]) >> 16)); V[22][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[24][3]) >> 16)); V[22][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[24][0]); V[23][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[24][1]); V[23][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[24][2]); V[23][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[24][3]); V[23][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[25][0]); V[26][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[25][1]); V[26][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[25][2]); V[26][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[25][3]); V[26][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[25][0]) << 16)); V[27][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[25][1]) << 16)); V[27][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[25][2]) << 16)); V[27][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[25][3]) << 16)); V[27][3] = LMID(A[3]);
-    A[4] = L48((int64_t)(int16_t)V[4][4] * V[30][3]); V[9][4] = LMID(A[4]);
-    A[6] = L48((int64_t)(int16_t)V[4][6] * V[30][3]); V[9][6] = LMID(A[6]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[10][4] = LLOW(A[4]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[10][6] = LLOW(A[6]);
-    { uint32_t q_ = hle_rcp32((int32_t)(int16_t)V[4][5]); V[8][5] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
-    V[7][5] = (uint16_t)dout; din = V[30][0]; dp = 1;
-    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[31][4]) >> 16)); V[8][0] = LLOW(A[0]);
-    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[31][4]) >> 16)); V[8][2] = LLOW(A[2]);
-    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[31][4]) >> 16)); V[8][4] = LLOW(A[4]);
-    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[31][4]) >> 16)); V[8][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[31][4]) >> 16)); V[8][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[31][4]) >> 16)); V[8][7] = LLOW(A[7]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[31][4]); V[7][0] = LMID(A[0]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[31][4]); V[7][2] = LMID(A[2]);
-    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[31][4]); V[7][4] = LMID(A[4]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[31][4]); V[7][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[31][4]); V[7][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[31][4]); V[7][7] = LMID(A[7]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[8][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
-    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][2] * (int16_t)V[30][5]) << 16)); V[4][2] = LMID(A[2]);
-    A[3] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][3] * (int16_t)V[30][5]) << 16)); V[4][3] = LMID(A[3]);
-    A[4] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][4] * (int16_t)V[30][5]) << 16)); V[4][4] = LMID(A[4]);
-    A[5] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][5] * (int16_t)V[30][5]) << 16)); V[4][5] = LMID(A[5]);
-    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[10][4]) >> 16)); V[1][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[10][6]) >> 16)); V[1][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[10][6]) >> 16)); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[10][4]); V[1][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[10][6]); V[1][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[10][6]); V[1][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[8][5] * (int16_t)V[9][4]); V[1][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[8][6] * (int16_t)V[9][6]); V[1][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[8][7] * (int16_t)V[9][6]); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][5] * (int16_t)V[9][4]) << 16)); V[0][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][6] * (int16_t)V[9][6]) << 16)); V[0][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][7] * (int16_t)V[9][6]) << 16)); V[0][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[1][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[1][7] = LLOW(A[7]);
-    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[30][3]) >> 16)); V[8][0] = LLOW(A[0]);
-    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[30][3]) >> 16)); V[8][2] = LLOW(A[2]);
-    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[30][3]) >> 16)); V[8][4] = LLOW(A[4]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[30][3]) >> 16)); V[8][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[30][3]) >> 16)); V[8][7] = LLOW(A[7]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[30][3]); V[7][0] = LMID(A[0]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[30][3]); V[7][2] = LMID(A[2]);
-    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[30][3]); V[7][4] = LMID(A[4]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[30][3]); V[7][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[30][3]); V[7][7] = LMID(A[7]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
-    A[5] = L48((int64_t)(((uint32_t)V[1][5] * V[30][3]) >> 16)); V[1][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[1][6] * V[30][3]) >> 16)); V[1][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[1][7] * V[30][3]) >> 16)); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[0][5] * V[30][3]); V[0][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[0][6] * V[30][3]); V[0][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[0][7] * V[30][3]); V[0][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
-    { int16_t a_ = (int16_t)V[0][5], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[5] = 0; A[5] = LSETLO(A[5], r_); V[0][5] = r_; }
-    { int16_t a_ = (int16_t)V[0][6], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[6] = 0; A[6] = LSETLO(A[6], r_); V[0][6] = r_; }
-    { int16_t a_ = (int16_t)V[0][7], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[0][7] = r_; }
-    { uint16_t r_ = (CC[2] & 1) ? V[20][2] : V[6][2]; CO[2] = 0; A[2] = LSETLO(A[2], r_); V[20][2] = r_; }
-    A[2] = LSETLO(A[2], 0); V[18][2] = 0;
-    V[25][2] = (uint16_t)(hle_dm8(t, s[2] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[16][2] = LCLAMP(r_); CO[2] = 0; }
-    V[15][2] = (uint16_t)(hle_dm8(t, s[0] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[24][2] = LCLAMP(r_); CO[2] = 0; }
-    V[23][2] = (uint16_t)(hle_dm8(t, s[1] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[5][2] = LCLAMP(r_); CO[2] = 0; }
-    A[2] = L48((int64_t)(int16_t)V[25][2] * V[30][7]); V[25][2] = LMID(A[2]);
-    A[2] = L48((int64_t)(int16_t)V[15][2] * V[30][7]); V[15][2] = LMID(A[2]);
-    A[2] = L48((int64_t)(int16_t)V[23][2] * V[30][7]); V[23][2] = LMID(A[2]);
-    V[16][6] = hle_dm16(t, 0xf9c);
-    V[15][6] = hle_dm16(t, 0xf94);
-    V[24][6] = hle_dm16(t, 0xfac);
-    V[23][6] = hle_dm16(t, 0xfa4);
-    V[5][6] = hle_dm16(t, 0xfbc);
-    V[25][6] = hle_dm16(t, 0xfb4);
-    { int32_t r_ = (int32_t)V[24][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[12][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[24][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[12][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[11][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[23][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[11][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[5][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[20][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[5][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[20][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[19][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[25][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[19][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[5][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[10][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[5][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[10][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[25][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[25][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[9][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[22][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[24][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[22][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[23][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[21][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[23][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[21][6] = LCLAMP(r_); CO[6] = 0; }
-    A[2] = L48((int64_t)V[10][2] * (int16_t)V[4][3]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[10][6] * (int16_t)V[4][3]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[4][3]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[4][3]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[22][2] * (int16_t)V[4][5]); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[22][6] * (int16_t)V[4][5]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][2] * (int16_t)V[4][5]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][6] * (int16_t)V[4][5]) << 16)); V[6][6] = LMID(A[6]);
-    V[9][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[9][6] = (uint16_t)((uint64_t)A[6] >> 32);
-    V[10][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[10][6] = (uint16_t)((uint64_t)A[6] >> 16);
-    A[2] = L48((int64_t)V[12][2] * (int16_t)V[4][4]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[12][6] * (int16_t)V[4][4]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[4][4]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[4][4]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[20][2] * (int16_t)V[4][2]); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[20][6] * (int16_t)V[4][2]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][2] * (int16_t)V[4][2]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][6] * (int16_t)V[4][2]) << 16)); V[6][6] = LMID(A[6]);
-    V[11][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[11][6] = (uint16_t)((uint64_t)A[6] >> 32);
-    V[12][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[12][6] = (uint16_t)((uint64_t)A[6] >> 16);
-    A[2] = L48((int64_t)(((uint32_t)V[10][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)(((uint32_t)V[10][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[26][3]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[26][3]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[27][3]); V[10][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[27][3]); V[10][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[27][3]) << 16)); V[9][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[27][3]) << 16)); V[9][6] = LMID(A[6]);
-    A[2] = L48((int64_t)(((uint32_t)V[12][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)(((uint32_t)V[12][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[11][2] * V[26][3]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[11][6] * V[26][3]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[12][2] * (int16_t)V[27][3]); V[12][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[12][6] * (int16_t)V[27][3]); V[12][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[27][3]) << 16)); V[11][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[27][3]) << 16)); V[11][6] = LMID(A[6]);
-    A[2] = L48((int64_t)V[12][2] * (int16_t)V[30][1]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[12][6] * (int16_t)V[30][1]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[30][1]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[30][1]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)(((uint32_t)V[10][2] * V[1][5]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)(((uint32_t)V[10][6] * V[1][5]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[1][5]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[1][5]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[0][5]); V[14][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[0][5]); V[14][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[0][5]) << 16)); V[13][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[0][5]) << 16)); V[13][6] = LMID(A[6]);
-    A[2] = L48((int64_t)V[14][2] * (int16_t)V[31][4]); V[14][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[14][6] * (int16_t)V[31][4]); V[14][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][2] * (int16_t)V[31][4]) << 16)); V[13][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][6] * (int16_t)V[31][4]) << 16)); V[13][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[14][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[14][6] = LLOW(A[6]);
-    A[2] = L48((int64_t)V[16][2] * (int16_t)V[31][4]); V[16][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[16][6] * (int16_t)V[31][4]); V[16][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][2] * (int16_t)V[31][4]) << 16)); V[15][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][6] * (int16_t)V[31][4]) << 16)); V[15][6] = LMID(A[6]);
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[6][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[17][1] = LCLAMP(r_); CO[1] = 0; }
-    x->v[7][0] = V[7][0];
-    x->v[7][2] = V[7][2];
-    x->v[7][4] = V[7][4];
-    x->v[7][6] = V[7][6];
-    x->v[7][7] = V[7][7];
-    x->v[8][0] = V[8][0];
-    x->v[8][2] = V[8][2];
-    x->v[8][4] = V[8][4];
-    x->v[8][6] = V[8][6];
-    x->v[8][7] = V[8][7];
-    x->v[13][2] = V[13][2];
-    x->v[13][6] = V[13][6];
-    x->v[14][2] = V[14][2];
-    x->v[14][6] = V[14][6];
-    x->v[15][2] = V[15][2];
-    x->v[15][6] = V[15][6];
-    x->v[26][0] = V[26][0];
-    x->v[26][1] = V[26][1];
-    x->v[26][2] = V[26][2];
-    x->v[27][0] = V[27][0];
-    x->v[27][1] = V[27][1];
-    x->v[27][2] = V[27][2];
-    x->v[0][6] = V[0][6];
-    x->v[0][7] = V[0][7];
-    x->vco1 = CO[1] & 1;
-}
-/* nuz: the groups of X each group of the result is computed from */
-static const uint8_t indy_carry_nuz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_SCR | IVX_VCO, IVX_V13 | IVX_V26 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_SCR, 0 };
-
-static void indy_carry_puz(struct indy_vx *x, struct hle_task *t, const unsigned *c, const unsigned *s, uint16_t *junk)
-{
-    uint16_t V[32][8];
-    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-    unsigned CO[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, CC[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, k;
-    unsigned dout = 0, din = 0, dp = 0;
-    (void)dout; (void)din; (void)dp; (void)A; (void)CC;
-    memset(V, 0, sizeof V);                         /* (an instruction is emitted for the lanes that matter; a side effect of it may read one that does not) */
-    for (k = 0; k < 8; k++) { V[30][k] = hle_dm16(t, 0x30 + 2 * k); V[31][k] = hle_dm16(t, 0x40 + 2 * k); }
-    (void)c; (void)s; (void)junk;
-    V[7][0] = x->v[7][0];
-    V[7][2] = x->v[7][2];
-    V[7][4] = x->v[7][4];
-    V[7][6] = x->v[7][6];
-    V[7][7] = x->v[7][7];
-    V[8][0] = x->v[8][0];
-    V[8][2] = x->v[8][2];
-    V[8][4] = x->v[8][4];
-    V[8][6] = x->v[8][6];
-    V[8][7] = x->v[8][7];
-    V[13][2] = x->v[13][2];
-    V[13][6] = x->v[13][6];
-    V[14][2] = x->v[14][2];
-    V[14][6] = x->v[14][6];
-    V[15][2] = x->v[15][2];
-    V[15][6] = x->v[15][6];
-    V[26][0] = x->v[26][0];
-    V[26][1] = x->v[26][1];
-    V[26][2] = x->v[26][2];
-    V[27][0] = x->v[27][0];
-    V[27][1] = x->v[27][1];
-    V[27][2] = x->v[27][2];
-    V[0][6] = x->v[0][6];
-    V[0][7] = x->v[0][7];
-    CO[1] = x->vco1;
-    V[13][0] = hle_dm16(t, c[0] + 24);
-    V[13][1] = hle_dm16(t, c[0] + 26);
-    V[14][0] = hle_dm16(t, c[1] + 24);
-    V[14][1] = hle_dm16(t, c[1] + 26);
-    V[15][0] = hle_dm16(t, c[2] + 24);
-    V[15][1] = hle_dm16(t, c[2] + 26);
-    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[14][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[10][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[13][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[13][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[12][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[13][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[12][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[13][2] - (int16_t)V[14][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[12][2] = LCLAMP(r_); CO[2] = 0; }
-    A[0] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][0] * (int16_t)V[10][1]) << 16)); V[16][0] = LMID(A[0]);
-    A[1] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][1] * (int16_t)V[10][1]) << 16)); V[16][1] = LMID(A[1]);
-    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[10][1]) << 16)); V[16][2] = LMID(A[2]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][0] * (int16_t)V[9][1]) << 16)); V[16][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][1] * (int16_t)V[9][1]) << 16)); V[16][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[12][2] * (int16_t)V[9][1]) << 16)); V[16][2] = LMID(A[2]);
-    V[28][0] = (uint16_t)((uint64_t)A[0] >> 16);
-    V[28][1] = (uint16_t)((uint64_t)A[1] >> 16);
-    V[28][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[29][0] = (uint16_t)((uint64_t)A[0] >> 32);
-    V[29][1] = (uint16_t)((uint64_t)A[1] >> 32);
-    V[29][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[15][0] = hle_dm16(t, s[2] + 24);
-    V[15][1] = hle_dm16(t, s[2] + 26);
-    V[14][0] = hle_dm16(t, s[1] + 24);
-    V[14][1] = hle_dm16(t, s[1] + 26);
-    V[13][0] = hle_dm16(t, s[0] + 24);
-    V[13][1] = hle_dm16(t, s[0] + 26);
-    { int32_t r_ = (int32_t)V[30][0] - (int32_t)V[28][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[28][0] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[30][1] - (int32_t)V[28][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[28][1] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[30][2] - (int32_t)V[28][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[28][2] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[30][0] - (int16_t)V[29][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[29][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[30][1] - (int16_t)V[29][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[29][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[30][2] - (int16_t)V[29][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[29][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[30][6] - (int16_t)V[29][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[29][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[14][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[4][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[14][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[4][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[14][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[4][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int16_t)V[14][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[10][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[14][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[10][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[15][0] - (int16_t)V[13][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[9][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[13][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[9][1] = LCLAMP(r_); CO[1] = 0; }
-    V[29][3] = V[29][0];
-    V[28][3] = V[28][0];
-    V[4][2] = V[10][0];
-    V[4][3] = V[10][1];
-    V[4][4] = V[9][0];
-    V[4][5] = V[9][1];
-    V[27][3] = (uint16_t)dout; din = V[29][3]; dp = 1;
-    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][3]) : (int32_t)(int16_t)V[28][3])); V[26][3] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
-    V[27][3] = (uint16_t)dout; din = V[29][7]; dp = 1;
-    A[0] = L48((int64_t)V[26][0] * (int16_t)V[30][2]); V[26][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)V[26][1] * (int16_t)V[30][2]); V[26][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)V[26][2] * (int16_t)V[30][2]); V[26][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)V[26][3] * (int16_t)V[30][2]); V[26][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[30][2]) << 16)); V[27][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[30][2]) << 16)); V[27][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[30][2]) << 16)); V[27][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[30][2]) << 16)); V[27][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[26][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[26][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[26][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[26][3] = LLOW(A[3]);
-    CO[0] = 0; A[0] = LSETLO(A[0], 0); V[22][0] = 0;
-    CO[1] = 0; A[1] = LSETLO(A[1], 0); V[22][1] = 0;
-    CO[2] = 0; A[2] = LSETLO(A[2], 0); V[22][2] = 0;
-    CO[3] = 0; A[3] = LSETLO(A[3], 0); V[22][3] = 0;
-    { uint32_t r_ = (uint32_t)V[22][0] + V[30][2]; CO[0] = r_ >> 16; A[0] = LSETLO(A[0], r_); V[23][0] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][1] + V[30][2]; CO[1] = r_ >> 16; A[1] = LSETLO(A[1], r_); V[23][1] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][2] + V[30][2]; CO[2] = r_ >> 16; A[2] = LSETLO(A[2], r_); V[23][2] = (uint16_t)r_; }
-    { uint32_t r_ = (uint32_t)V[22][3] + V[30][2]; CO[3] = r_ >> 16; A[3] = LSETLO(A[3], r_); V[23][3] = (uint16_t)r_; }
-    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[28][0]) >> 16)); V[24][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[28][1]) >> 16)); V[24][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[28][2]) >> 16)); V[24][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[28][3]) >> 16)); V[24][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[28][0]); V[24][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[28][1]); V[24][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[28][2]); V[24][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[28][3]); V[24][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[29][0]); V[24][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[29][1]); V[24][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[29][2]); V[24][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[29][3]); V[24][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[29][0]) << 16)); V[25][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[29][1]) << 16)); V[25][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[29][2]) << 16)); V[25][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[29][3]) << 16)); V[25][3] = LMID(A[3]);
-    { int32_t r_ = (int32_t)V[22][0] - (int32_t)V[24][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[24][0] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][1] - (int32_t)V[24][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[24][1] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[24][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[22][3] - (int32_t)V[24][3]; CO[3] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[3] = LSETLO(A[3], r_); V[24][3] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[23][0] - (int16_t)V[25][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[25][0] = LCLAMP(r_); CO[0] = 0; }
-    { int32_t r_ = (int16_t)V[23][1] - (int16_t)V[25][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[25][1] = LCLAMP(r_); CO[1] = 0; }
-    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[25][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[23][3] - (int16_t)V[25][3] - (int32_t)(CO[3] & 1); A[3] = LSETLO(A[3], r_); V[25][3] = LCLAMP(r_); CO[3] = 0; }
-    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[24][0]) >> 16)); V[22][0] = LLOW(A[0]);
-    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[24][1]) >> 16)); V[22][1] = LLOW(A[1]);
-    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[24][2]) >> 16)); V[22][2] = LLOW(A[2]);
-    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[24][3]) >> 16)); V[22][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[24][0]); V[23][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[24][1]); V[23][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[24][2]); V[23][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[24][3]); V[23][3] = LMID(A[3]);
-    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[25][0]); V[26][0] = LLOW(A[0]);
-    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[25][1]); V[26][1] = LLOW(A[1]);
-    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[25][2]); V[26][2] = LLOW(A[2]);
-    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[25][3]); V[26][3] = LLOW(A[3]);
-    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[25][0]) << 16)); V[27][0] = LMID(A[0]);
-    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[25][1]) << 16)); V[27][1] = LMID(A[1]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[25][2]) << 16)); V[27][2] = LMID(A[2]);
-    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[25][3]) << 16)); V[27][3] = LMID(A[3]);
-    A[4] = L48((int64_t)(int16_t)V[4][4] * V[30][3]); V[9][4] = LMID(A[4]);
-    A[6] = L48((int64_t)(int16_t)V[4][6] * V[30][3]); V[9][6] = LMID(A[6]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[10][4] = LLOW(A[4]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[10][6] = LLOW(A[6]);
-    { uint32_t q_ = hle_rcp32((int32_t)(int16_t)V[4][5]); V[8][5] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
-    V[7][5] = (uint16_t)dout; din = V[30][0]; dp = 1;
-    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[31][4]) >> 16)); V[8][0] = LLOW(A[0]);
-    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[31][4]) >> 16)); V[8][2] = LLOW(A[2]);
-    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[31][4]) >> 16)); V[8][4] = LLOW(A[4]);
-    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[31][4]) >> 16)); V[8][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[31][4]) >> 16)); V[8][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[31][4]) >> 16)); V[8][7] = LLOW(A[7]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[31][4]); V[7][0] = LMID(A[0]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[31][4]); V[7][2] = LMID(A[2]);
-    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[31][4]); V[7][4] = LMID(A[4]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[31][4]); V[7][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[31][4]); V[7][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[31][4]); V[7][7] = LMID(A[7]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[8][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
-    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][2] * (int16_t)V[30][5]) << 16)); V[4][2] = LMID(A[2]);
-    A[3] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][3] * (int16_t)V[30][5]) << 16)); V[4][3] = LMID(A[3]);
-    A[4] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][4] * (int16_t)V[30][5]) << 16)); V[4][4] = LMID(A[4]);
-    A[5] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[4][5] * (int16_t)V[30][5]) << 16)); V[4][5] = LMID(A[5]);
-    A[5] = L48((int64_t)(((uint32_t)V[8][5] * V[10][4]) >> 16)); V[1][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[10][6]) >> 16)); V[1][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[10][6]) >> 16)); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[7][5] * V[10][4]); V[1][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[10][6]); V[1][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[10][6]); V[1][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[8][5] * (int16_t)V[9][4]); V[1][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[8][6] * (int16_t)V[9][6]); V[1][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[8][7] * (int16_t)V[9][6]); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][5] * (int16_t)V[9][4]) << 16)); V[0][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][6] * (int16_t)V[9][6]) << 16)); V[0][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[7][7] * (int16_t)V[9][6]) << 16)); V[0][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[1][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[1][7] = LLOW(A[7]);
-    A[0] = L48((int64_t)(((uint32_t)V[8][0] * V[30][3]) >> 16)); V[8][0] = LLOW(A[0]);
-    A[2] = L48((int64_t)(((uint32_t)V[8][2] * V[30][3]) >> 16)); V[8][2] = LLOW(A[2]);
-    A[4] = L48((int64_t)(((uint32_t)V[8][4] * V[30][3]) >> 16)); V[8][4] = LLOW(A[4]);
-    A[6] = L48((int64_t)(((uint32_t)V[8][6] * V[30][3]) >> 16)); V[8][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[8][7] * V[30][3]) >> 16)); V[8][7] = LLOW(A[7]);
-    A[0] = L48(A[0] + (int64_t)(int16_t)V[7][0] * V[30][3]); V[7][0] = LMID(A[0]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[7][2] * V[30][3]); V[7][2] = LMID(A[2]);
-    A[4] = L48(A[4] + (int64_t)(int16_t)V[7][4] * V[30][3]); V[7][4] = LMID(A[4]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[7][6] * V[30][3]); V[7][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[7][7] * V[30][3]); V[7][7] = LMID(A[7]);
-    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[8][0] = LLOW(A[0]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[8][2] = LLOW(A[2]);
-    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[8][4] = LLOW(A[4]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[8][6] = LLOW(A[6]);
-    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[8][7] = LLOW(A[7]);
-    A[5] = L48((int64_t)(((uint32_t)V[1][5] * V[30][3]) >> 16)); V[1][5] = LLOW(A[5]);
-    A[6] = L48((int64_t)(((uint32_t)V[1][6] * V[30][3]) >> 16)); V[1][6] = LLOW(A[6]);
-    A[7] = L48((int64_t)(((uint32_t)V[1][7] * V[30][3]) >> 16)); V[1][7] = LLOW(A[7]);
-    A[5] = L48(A[5] + (int64_t)(int16_t)V[0][5] * V[30][3]); V[0][5] = LMID(A[5]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[0][6] * V[30][3]); V[0][6] = LMID(A[6]);
-    A[7] = L48(A[7] + (int64_t)(int16_t)V[0][7] * V[30][3]); V[0][7] = LMID(A[7]);
-    A[5] = L48(A[5] + (int64_t)V[30][5] * (int16_t)V[30][0]); V[1][5] = LLOW(A[5]);
-    { int16_t a_ = (int16_t)V[0][5], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[5] = 0; A[5] = LSETLO(A[5], r_); V[0][5] = r_; }
-    { int16_t a_ = (int16_t)V[0][6], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[6] = 0; A[6] = LSETLO(A[6], r_); V[0][6] = r_; }
-    { int16_t a_ = (int16_t)V[0][7], b_ = (int16_t)V[31][6]; uint16_t r_; if ((a_ ^ b_) < 0) r_ = (a_ + b_ + 1 <= 0) ? (uint16_t)~b_ : (uint16_t)a_; else r_ = (a_ - b_ >= 0) ? (uint16_t)b_ : (uint16_t)a_; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[0][7] = r_; }
-    { uint16_t r_ = (CC[2] & 1) ? V[20][2] : V[6][2]; CO[2] = 0; A[2] = LSETLO(A[2], r_); V[20][2] = r_; }
-    A[2] = LSETLO(A[2], 0); V[18][2] = 0;
-    V[25][2] = (uint16_t)(hle_dm8(t, s[2] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[16][2] = LCLAMP(r_); CO[2] = 0; }
-    V[15][2] = (uint16_t)(hle_dm8(t, s[0] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[24][2] = LCLAMP(r_); CO[2] = 0; }
-    V[23][2] = (uint16_t)(hle_dm8(t, s[1] + 18) << 7);
-    { int32_t r_ = (int16_t)V[18][2] + (int16_t)V[31][5] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[5][2] = LCLAMP(r_); CO[2] = 0; }
-    A[2] = L48((int64_t)(int16_t)V[25][2] * V[30][7]); V[25][2] = LMID(A[2]);
-    A[2] = L48((int64_t)(int16_t)V[15][2] * V[30][7]); V[15][2] = LMID(A[2]);
-    A[2] = L48((int64_t)(int16_t)V[23][2] * V[30][7]); V[23][2] = LMID(A[2]);
-    V[16][6] = hle_dm16(t, 0xf9c);
-    V[15][6] = hle_dm16(t, 0xf94);
-    V[24][6] = hle_dm16(t, 0xfac);
-    V[23][6] = hle_dm16(t, 0xfa4);
-    V[5][6] = hle_dm16(t, 0xfbc);
-    V[25][6] = hle_dm16(t, 0xfb4);
-    { int32_t r_ = (int32_t)V[24][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[12][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[24][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[12][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[11][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[23][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[11][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[5][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[20][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[5][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[20][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[19][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[25][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[19][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[5][2] - (int32_t)V[16][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[10][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[5][6] - (int32_t)V[16][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[10][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[25][2] - (int16_t)V[15][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[9][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[25][6] - (int16_t)V[15][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[9][6] = LCLAMP(r_); CO[6] = 0; }
-    { int32_t r_ = (int32_t)V[16][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[22][2] = (uint16_t)r_; }
-    { int32_t r_ = (int32_t)V[16][6] - (int32_t)V[24][6]; CO[6] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[6] = LSETLO(A[6], r_); V[22][6] = (uint16_t)r_; }
-    { int32_t r_ = (int16_t)V[15][2] - (int16_t)V[23][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[21][2] = LCLAMP(r_); CO[2] = 0; }
-    { int32_t r_ = (int16_t)V[15][6] - (int16_t)V[23][6] - (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[21][6] = LCLAMP(r_); CO[6] = 0; }
-    A[2] = L48((int64_t)V[10][2] * (int16_t)V[4][3]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[10][6] * (int16_t)V[4][3]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[4][3]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[4][3]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[22][2] * (int16_t)V[4][5]); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[22][6] * (int16_t)V[4][5]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][2] * (int16_t)V[4][5]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][6] * (int16_t)V[4][5]) << 16)); V[6][6] = LMID(A[6]);
-    V[9][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[9][6] = (uint16_t)((uint64_t)A[6] >> 32);
-    V[10][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[10][6] = (uint16_t)((uint64_t)A[6] >> 16);
-    A[2] = L48((int64_t)V[12][2] * (int16_t)V[4][4]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[12][6] * (int16_t)V[4][4]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[4][4]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[4][4]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[20][2] * (int16_t)V[4][2]); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[20][6] * (int16_t)V[4][2]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][2] * (int16_t)V[4][2]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[19][6] * (int16_t)V[4][2]) << 16)); V[6][6] = LMID(A[6]);
-    V[11][2] = (uint16_t)((uint64_t)A[2] >> 32);
-    V[11][6] = (uint16_t)((uint64_t)A[6] >> 32);
-    V[12][2] = (uint16_t)((uint64_t)A[2] >> 16);
-    V[12][6] = (uint16_t)((uint64_t)A[6] >> 16);
-    A[2] = L48((int64_t)(((uint32_t)V[10][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)(((uint32_t)V[10][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[26][3]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[26][3]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[27][3]); V[10][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[27][3]); V[10][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[27][3]) << 16)); V[9][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[27][3]) << 16)); V[9][6] = LMID(A[6]);
-    A[2] = L48((int64_t)(((uint32_t)V[12][2] * V[26][3]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)(((uint32_t)V[12][6] * V[26][3]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[11][2] * V[26][3]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[11][6] * V[26][3]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[12][2] * (int16_t)V[27][3]); V[12][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[12][6] * (int16_t)V[27][3]); V[12][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[27][3]) << 16)); V[11][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[27][3]) << 16)); V[11][6] = LMID(A[6]);
-    A[2] = L48((int64_t)V[12][2] * (int16_t)V[30][1]); V[6][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[12][6] * (int16_t)V[30][1]); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[30][1]) << 16)); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[30][1]) << 16)); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)(((uint32_t)V[10][2] * V[1][5]) >> 16)); V[6][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)(((uint32_t)V[10][6] * V[1][5]) >> 16)); V[6][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)(int16_t)V[9][2] * V[1][5]); V[6][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)(int16_t)V[9][6] * V[1][5]); V[6][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[10][2] * (int16_t)V[0][5]); V[14][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[10][6] * (int16_t)V[0][5]); V[14][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[0][5]) << 16)); V[13][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[0][5]) << 16)); V[13][6] = LMID(A[6]);
-    A[2] = L48((int64_t)V[14][2] * (int16_t)V[31][4]); V[14][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[14][6] * (int16_t)V[31][4]); V[14][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][2] * (int16_t)V[31][4]) << 16)); V[13][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[13][6] * (int16_t)V[31][4]) << 16)); V[13][6] = LMID(A[6]);
-    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[14][2] = LLOW(A[2]);
-    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[14][6] = LLOW(A[6]);
-    A[2] = L48((int64_t)V[16][2] * (int16_t)V[31][4]); V[16][2] = LLOW(A[2]);
-    A[6] = L48((int64_t)V[16][6] * (int16_t)V[31][4]); V[16][6] = LLOW(A[6]);
-    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][2] * (int16_t)V[31][4]) << 16)); V[15][2] = LMID(A[2]);
-    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[15][6] * (int16_t)V[31][4]) << 16)); V[15][6] = LMID(A[6]);
-    { int32_t r_ = (int16_t)V[15][1] - (int16_t)V[6][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[17][1] = LCLAMP(r_); CO[1] = 0; }
-    x->v[7][0] = V[7][0];
-    x->v[7][2] = V[7][2];
-    x->v[7][4] = V[7][4];
-    x->v[7][6] = V[7][6];
-    x->v[7][7] = V[7][7];
-    x->v[8][0] = V[8][0];
-    x->v[8][2] = V[8][2];
-    x->v[8][4] = V[8][4];
-    x->v[8][6] = V[8][6];
-    x->v[8][7] = V[8][7];
-    x->v[13][2] = V[13][2];
-    x->v[13][6] = V[13][6];
-    x->v[14][2] = V[14][2];
-    x->v[14][6] = V[14][6];
-    x->v[15][2] = V[15][2];
-    x->v[15][6] = V[15][6];
-    x->v[26][0] = V[26][0];
-    x->v[26][1] = V[26][1];
-    x->v[26][2] = V[26][2];
-    x->v[27][0] = V[27][0];
-    x->v[27][1] = V[27][1];
-    x->v[27][2] = V[27][2];
-    x->v[0][6] = V[0][6];
-    x->v[0][7] = V[0][7];
-    x->vco1 = CO[1] & 1;
-}
-/* puz: the groups of X each group of the result is computed from */
-static const uint8_t indy_carry_puz_need[IVX_NGROUP + 1] = { IVX_V78, IVX_SCR | IVX_VCO, IVX_V13 | IVX_V26 | IVX_VCO, IVX_MEM, 0, IVX_V13 | IVX_V78, IVX_SCR, 0 };
-
 static void indy_carry_vtx(struct indy_vx *x, struct hle_task *t, unsigned p)
 {
     uint16_t V[32][8];
@@ -5614,6 +5614,336 @@ static void indy_carry_vtx_odd(struct indy_vx *x, struct hle_task *t, unsigned p
 /* vtx_odd: the groups of X each group of the result is computed from */
 static const uint8_t indy_carry_vtx_odd_need[IVX_NGROUP + 1] = { 0, 0, IVX_V26, 0, 0, 0, 0, 0 };
 
+static void indy_carry_vtx24(struct indy_vx *x, struct hle_task *t, unsigned p)
+{
+    uint16_t V[32][8];
+    int64_t A[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    unsigned CO[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, CC[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, k;
+    unsigned dout = 0, din = 0, dp = 0;
+    (void)dout; (void)din; (void)dp; (void)A; (void)CC;
+    memset(V, 0, sizeof V);                         /* (an instruction is emitted for the lanes that matter; a side effect of it may read one that does not) */
+    for (k = 0; k < 8; k++) { V[30][k] = hle_dm16(t, 0x30 + 2 * k); V[31][k] = hle_dm16(t, 0x40 + 2 * k); }
+    V[0][0] = hle_dm16(t, 0x130);
+    V[0][2] = hle_dm16(t, 0x134);
+    V[0][4] = hle_dm16(t, 0x130);
+    V[0][6] = hle_dm16(t, 0x134);
+    V[0][7] = hle_dm16(t, 0x136);
+    V[1][0] = hle_dm16(t, 0x138);
+    V[1][2] = hle_dm16(t, 0x13c);
+    V[1][4] = hle_dm16(t, 0x138);
+    V[1][6] = hle_dm16(t, 0x13c);
+    V[1][7] = hle_dm16(t, 0x13e);
+    V[10][0] = hle_dm16(t, 0xe50);
+    V[10][1] = hle_dm16(t, 0xe52);
+    V[10][2] = hle_dm16(t, 0xe54);
+    V[10][3] = hle_dm16(t, 0xe56);
+    V[10][4] = hle_dm16(t, 0xe50);
+    V[10][6] = hle_dm16(t, 0xe54);
+    V[10][7] = hle_dm16(t, 0xe56);
+    V[11][0] = hle_dm16(t, 0xe58);
+    V[11][1] = hle_dm16(t, 0xe5a);
+    V[11][2] = hle_dm16(t, 0xe5c);
+    V[11][3] = hle_dm16(t, 0xe5e);
+    V[11][4] = hle_dm16(t, 0xe58);
+    V[11][6] = hle_dm16(t, 0xe5c);
+    V[11][7] = hle_dm16(t, 0xe5e);
+    V[12][0] = hle_dm16(t, 0xe60);
+    V[12][1] = hle_dm16(t, 0xe62);
+    V[12][2] = hle_dm16(t, 0xe64);
+    V[12][3] = hle_dm16(t, 0xe66);
+    V[12][4] = hle_dm16(t, 0xe60);
+    V[12][6] = hle_dm16(t, 0xe64);
+    V[12][7] = hle_dm16(t, 0xe66);
+    V[13][0] = hle_dm16(t, 0xe68);
+    V[13][1] = hle_dm16(t, 0xe6a);
+    V[13][2] = hle_dm16(t, 0xe6c);
+    V[13][3] = hle_dm16(t, 0xe6e);
+    V[13][4] = hle_dm16(t, 0xe68);
+    V[13][6] = hle_dm16(t, 0xe6c);
+    V[13][7] = hle_dm16(t, 0xe6e);
+    V[14][0] = hle_dm16(t, 0xe70);
+    V[14][1] = hle_dm16(t, 0xe72);
+    V[14][2] = hle_dm16(t, 0xe74);
+    V[14][3] = hle_dm16(t, 0xe76);
+    V[14][4] = hle_dm16(t, 0xe70);
+    V[14][6] = hle_dm16(t, 0xe74);
+    V[14][7] = hle_dm16(t, 0xe76);
+    V[15][0] = hle_dm16(t, 0xe78);
+    V[15][1] = hle_dm16(t, 0xe7a);
+    V[15][2] = hle_dm16(t, 0xe7c);
+    V[15][3] = hle_dm16(t, 0xe7e);
+    V[15][4] = hle_dm16(t, 0xe78);
+    V[15][6] = hle_dm16(t, 0xe7c);
+    V[15][7] = hle_dm16(t, 0xe7e);
+    V[19][0] = hle_dm16(t, 0x14e);
+    V[2][0] = hle_dm16(t, p + 0);
+    V[2][1] = hle_dm16(t, p + 2);
+    V[2][2] = hle_dm16(t, p + 4);
+    V[2][4] = x->v[2][4];
+    V[2][5] = x->v[2][5];
+    V[2][6] = x->v[2][6];
+    V[26][0] = x->v[26][0];
+    V[26][1] = x->v[26][1];
+    V[26][2] = x->v[26][2];
+    V[27][0] = x->v[27][0];
+    V[27][1] = x->v[27][1];
+    V[27][2] = x->v[27][2];
+    V[8][0] = hle_dm16(t, 0xe40);
+    V[8][1] = hle_dm16(t, 0xe42);
+    V[8][2] = hle_dm16(t, 0xe44);
+    V[8][3] = hle_dm16(t, 0xe46);
+    V[8][4] = hle_dm16(t, 0xe40);
+    V[8][6] = hle_dm16(t, 0xe44);
+    V[8][7] = hle_dm16(t, 0xe46);
+    V[9][0] = hle_dm16(t, 0xe48);
+    V[9][1] = hle_dm16(t, 0xe4a);
+    V[9][2] = hle_dm16(t, 0xe4c);
+    V[9][3] = hle_dm16(t, 0xe4e);
+    V[9][4] = hle_dm16(t, 0xe48);
+    V[9][6] = hle_dm16(t, 0xe4c);
+    V[9][7] = hle_dm16(t, 0xe4e);
+    A[0] = L48((int64_t)V[12][0] * (int16_t)V[2][0]); V[28][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)V[12][1] * (int16_t)V[2][0]); V[28][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)V[12][2] * (int16_t)V[2][0]); V[28][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)V[12][3] * (int16_t)V[2][0]); V[28][3] = LLOW(A[3]);
+    A[4] = L48((int64_t)V[12][4] * (int16_t)V[2][4]); V[28][4] = LLOW(A[4]);
+    A[6] = L48((int64_t)V[12][6] * (int16_t)V[2][4]); V[28][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)V[12][7] * (int16_t)V[2][4]); V[28][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][0] * (int16_t)V[2][0]) << 16)); V[28][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][1] * (int16_t)V[2][0]) << 16)); V[28][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][2] * (int16_t)V[2][0]) << 16)); V[28][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][3] * (int16_t)V[2][0]) << 16)); V[28][3] = LMID(A[3]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][4] * (int16_t)V[2][4]) << 16)); V[28][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][6] * (int16_t)V[2][4]) << 16)); V[28][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[8][7] * (int16_t)V[2][4]) << 16)); V[28][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[13][0] * (int16_t)V[2][1]); V[28][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[13][1] * (int16_t)V[2][1]); V[28][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[13][2] * (int16_t)V[2][1]); V[28][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[13][3] * (int16_t)V[2][1]); V[28][3] = LLOW(A[3]);
+    A[4] = L48(A[4] + (int64_t)V[13][4] * (int16_t)V[2][5]); V[28][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[13][6] * (int16_t)V[2][5]); V[28][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[13][7] * (int16_t)V[2][5]); V[28][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][0] * (int16_t)V[2][1]) << 16)); V[28][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][1] * (int16_t)V[2][1]) << 16)); V[28][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][2] * (int16_t)V[2][1]) << 16)); V[28][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][3] * (int16_t)V[2][1]) << 16)); V[28][3] = LMID(A[3]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][4] * (int16_t)V[2][5]) << 16)); V[28][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][6] * (int16_t)V[2][5]) << 16)); V[28][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[9][7] * (int16_t)V[2][5]) << 16)); V[28][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[14][0] * (int16_t)V[2][2]); V[28][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[14][1] * (int16_t)V[2][2]); V[28][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[14][2] * (int16_t)V[2][2]); V[28][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[14][3] * (int16_t)V[2][2]); V[28][3] = LLOW(A[3]);
+    A[4] = L48(A[4] + (int64_t)V[14][4] * (int16_t)V[2][6]); V[28][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[14][6] * (int16_t)V[2][6]); V[28][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[14][7] * (int16_t)V[2][6]); V[28][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][0] * (int16_t)V[2][2]) << 16)); V[28][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][1] * (int16_t)V[2][2]) << 16)); V[28][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][2] * (int16_t)V[2][2]) << 16)); V[28][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][3] * (int16_t)V[2][2]) << 16)); V[28][3] = LMID(A[3]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][4] * (int16_t)V[2][6]) << 16)); V[28][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][6] * (int16_t)V[2][6]) << 16)); V[28][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[10][7] * (int16_t)V[2][6]) << 16)); V[28][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[15][0] * (int16_t)V[30][1]); V[28][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[15][1] * (int16_t)V[30][1]); V[28][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[15][2] * (int16_t)V[30][1]); V[28][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[15][3] * (int16_t)V[30][1]); V[28][3] = LLOW(A[3]);
+    A[4] = L48(A[4] + (int64_t)V[15][4] * (int16_t)V[30][1]); V[28][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[15][6] * (int16_t)V[30][1]); V[28][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[15][7] * (int16_t)V[30][1]); V[28][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][0] * (int16_t)V[30][1]) << 16)); V[29][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][1] * (int16_t)V[30][1]) << 16)); V[29][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][2] * (int16_t)V[30][1]) << 16)); V[29][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][3] * (int16_t)V[30][1]) << 16)); V[29][3] = LMID(A[3]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][4] * (int16_t)V[30][1]) << 16)); V[29][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][6] * (int16_t)V[30][1]) << 16)); V[29][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[11][7] * (int16_t)V[30][1]) << 16)); V[29][7] = LMID(A[7]);
+    CO[0] = 0;
+    CO[2] = 0;
+    CO[4] = 0;
+    CO[6] = 0;
+    CO[7] = 0;
+    { int32_t r_ = (int16_t)V[29][0] + (int16_t)V[30][0] + (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[21][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[29][2] + (int16_t)V[30][0] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[21][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[29][4] + (int16_t)V[30][0] + (int32_t)(CO[4] & 1); A[4] = LSETLO(A[4], r_); V[21][4] = LCLAMP(r_); CO[4] = 0; }
+    { int32_t r_ = (int16_t)V[29][6] + (int16_t)V[30][0] + (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[21][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int16_t)V[29][7] + (int16_t)V[30][0] + (int32_t)(CO[7] & 1); A[7] = LSETLO(A[7], r_); V[21][7] = LCLAMP(r_); CO[7] = 0; }
+    { int32_t r_ = (int16_t)V[28][0] + (int16_t)V[30][0] + (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[20][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[28][2] + (int16_t)V[30][0] + (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[20][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[28][4] + (int16_t)V[30][0] + (int32_t)(CO[4] & 1); A[4] = LSETLO(A[4], r_); V[20][4] = LCLAMP(r_); CO[4] = 0; }
+    { int32_t r_ = (int16_t)V[28][6] + (int16_t)V[30][0] + (int32_t)(CO[6] & 1); A[6] = LSETLO(A[6], r_); V[20][6] = LCLAMP(r_); CO[6] = 0; }
+    { int32_t r_ = (int16_t)V[28][7] + (int16_t)V[30][0] + (int32_t)(CO[7] & 1); A[7] = LSETLO(A[7], r_); V[20][7] = LCLAMP(r_); CO[7] = 0; }
+    A[0] = L48((int64_t)(((uint32_t)V[28][0] * V[19][0]) >> 16)); V[28][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[28][1] * V[19][0]) >> 16)); V[28][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[28][2] * V[19][0]) >> 16)); V[28][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[28][3] * V[19][0]) >> 16)); V[28][3] = LLOW(A[3]);
+    A[7] = L48((int64_t)(((uint32_t)V[28][7] * V[19][0]) >> 16)); V[28][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[29][0] * V[19][0]); V[29][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[29][1] * V[19][0]); V[29][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[29][2] * V[19][0]); V[29][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[29][3] * V[19][0]); V[29][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[29][7] * V[19][0]); V[29][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[28][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[28][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[28][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[28][3] = LLOW(A[3]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[28][7] = LLOW(A[7]);
+    V[27][3] = (uint16_t)dout; din = V[29][3]; dp = 1;
+    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][3]) : (int32_t)(int16_t)V[28][3])); V[26][3] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[27][3] = (uint16_t)dout; din = V[29][7]; dp = 1;
+    { uint32_t q_ = hle_rcp32((dp ? (int32_t)((uint32_t)din << 16 | V[28][7]) : (int32_t)(int16_t)V[28][7])); V[26][7] = (uint16_t)q_; dout = (uint16_t)(q_ >> 16); dp = 0; }
+    V[27][7] = (uint16_t)dout; din = V[30][0]; dp = 1;
+    A[0] = L48((int64_t)V[26][0] * (int16_t)V[30][2]); V[26][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)V[26][1] * (int16_t)V[30][2]); V[26][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)V[26][2] * (int16_t)V[30][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)V[26][3] * (int16_t)V[30][2]); V[26][3] = LLOW(A[3]);
+    A[7] = L48((int64_t)V[26][7] * (int16_t)V[30][2]); V[26][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[30][2]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[30][2]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[30][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[30][2]) << 16)); V[27][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][7] * (int16_t)V[30][2]) << 16)); V[27][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[30][1] * (int16_t)V[30][0]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[30][3] * (int16_t)V[30][0]); V[26][3] = LLOW(A[3]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[26][7] = LLOW(A[7]);
+    CO[0] = 0; A[0] = LSETLO(A[0], 0); V[22][0] = 0;
+    CO[1] = 0; A[1] = LSETLO(A[1], 0); V[22][1] = 0;
+    CO[2] = 0; A[2] = LSETLO(A[2], 0); V[22][2] = 0;
+    CO[3] = 0; A[3] = LSETLO(A[3], 0); V[22][3] = 0;
+    CO[7] = 0; A[7] = LSETLO(A[7], 0); V[22][7] = 0;
+    { uint32_t r_ = (uint32_t)V[22][0] + V[30][2]; CO[0] = r_ >> 16; A[0] = LSETLO(A[0], r_); V[23][0] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][1] + V[30][2]; CO[1] = r_ >> 16; A[1] = LSETLO(A[1], r_); V[23][1] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][2] + V[30][2]; CO[2] = r_ >> 16; A[2] = LSETLO(A[2], r_); V[23][2] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][3] + V[30][2]; CO[3] = r_ >> 16; A[3] = LSETLO(A[3], r_); V[23][3] = (uint16_t)r_; }
+    { uint32_t r_ = (uint32_t)V[22][7] + V[30][2]; CO[7] = r_ >> 16; A[7] = LSETLO(A[7], r_); V[23][7] = (uint16_t)r_; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[28][0]) >> 16)); V[24][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[28][1]) >> 16)); V[24][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[28][2]) >> 16)); V[24][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[28][3]) >> 16)); V[24][3] = LLOW(A[3]);
+    A[7] = L48((int64_t)(((uint32_t)V[26][7] * V[28][7]) >> 16)); V[24][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[28][0]); V[24][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[28][1]); V[24][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[28][2]); V[24][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[28][3]); V[24][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[27][7] * V[28][7]); V[24][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[29][0]); V[24][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[29][1]); V[24][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[29][2]); V[24][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[29][3]); V[24][3] = LLOW(A[3]);
+    A[7] = L48(A[7] + (int64_t)V[26][7] * (int16_t)V[29][7]); V[24][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[29][0]) << 16)); V[25][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[29][1]) << 16)); V[25][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[29][2]) << 16)); V[25][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[29][3]) << 16)); V[25][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][7] * (int16_t)V[29][7]) << 16)); V[25][7] = LMID(A[7]);
+    { int32_t r_ = (int32_t)V[22][0] - (int32_t)V[24][0]; CO[0] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[0] = LSETLO(A[0], r_); V[24][0] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][1] - (int32_t)V[24][1]; CO[1] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[1] = LSETLO(A[1], r_); V[24][1] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][2] - (int32_t)V[24][2]; CO[2] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[2] = LSETLO(A[2], r_); V[24][2] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][3] - (int32_t)V[24][3]; CO[3] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[3] = LSETLO(A[3], r_); V[24][3] = (uint16_t)r_; }
+    { int32_t r_ = (int32_t)V[22][7] - (int32_t)V[24][7]; CO[7] = (r_ < 0 ? 1u : 0u) | ((r_ & 0xffff) ? 2u : 0u); A[7] = LSETLO(A[7], r_); V[24][7] = (uint16_t)r_; }
+    { int32_t r_ = (int16_t)V[23][0] - (int16_t)V[25][0] - (int32_t)(CO[0] & 1); A[0] = LSETLO(A[0], r_); V[25][0] = LCLAMP(r_); CO[0] = 0; }
+    { int32_t r_ = (int16_t)V[23][1] - (int16_t)V[25][1] - (int32_t)(CO[1] & 1); A[1] = LSETLO(A[1], r_); V[25][1] = LCLAMP(r_); CO[1] = 0; }
+    { int32_t r_ = (int16_t)V[23][2] - (int16_t)V[25][2] - (int32_t)(CO[2] & 1); A[2] = LSETLO(A[2], r_); V[25][2] = LCLAMP(r_); CO[2] = 0; }
+    { int32_t r_ = (int16_t)V[23][3] - (int16_t)V[25][3] - (int32_t)(CO[3] & 1); A[3] = LSETLO(A[3], r_); V[25][3] = LCLAMP(r_); CO[3] = 0; }
+    { int32_t r_ = (int16_t)V[23][7] - (int16_t)V[25][7] - (int32_t)(CO[7] & 1); A[7] = LSETLO(A[7], r_); V[25][7] = LCLAMP(r_); CO[7] = 0; }
+    A[0] = L48((int64_t)(((uint32_t)V[26][0] * V[24][0]) >> 16)); V[22][0] = LLOW(A[0]);
+    A[1] = L48((int64_t)(((uint32_t)V[26][1] * V[24][1]) >> 16)); V[22][1] = LLOW(A[1]);
+    A[2] = L48((int64_t)(((uint32_t)V[26][2] * V[24][2]) >> 16)); V[22][2] = LLOW(A[2]);
+    A[3] = L48((int64_t)(((uint32_t)V[26][3] * V[24][3]) >> 16)); V[22][3] = LLOW(A[3]);
+    A[7] = L48((int64_t)(((uint32_t)V[26][7] * V[24][7]) >> 16)); V[22][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[27][0] * V[24][0]); V[23][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)(int16_t)V[27][1] * V[24][1]); V[23][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[27][2] * V[24][2]); V[23][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)(int16_t)V[27][3] * V[24][3]); V[23][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[27][7] * V[24][7]); V[23][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[26][0] * (int16_t)V[25][0]); V[26][0] = LLOW(A[0]);
+    A[1] = L48(A[1] + (int64_t)V[26][1] * (int16_t)V[25][1]); V[26][1] = LLOW(A[1]);
+    A[2] = L48(A[2] + (int64_t)V[26][2] * (int16_t)V[25][2]); V[26][2] = LLOW(A[2]);
+    A[3] = L48(A[3] + (int64_t)V[26][3] * (int16_t)V[25][3]); V[26][3] = LLOW(A[3]);
+    A[7] = L48(A[7] + (int64_t)V[26][7] * (int16_t)V[25][7]); V[26][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][0] * (int16_t)V[25][0]) << 16)); V[27][0] = LMID(A[0]);
+    A[1] = L48(A[1] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][1] * (int16_t)V[25][1]) << 16)); V[27][1] = LMID(A[1]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][2] * (int16_t)V[25][2]) << 16)); V[27][2] = LMID(A[2]);
+    A[3] = L48(A[3] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][3] * (int16_t)V[25][3]) << 16)); V[27][3] = LMID(A[3]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[27][7] * (int16_t)V[25][7]) << 16)); V[27][7] = LMID(A[7]);
+    { int16_t a_ = (int16_t)V[27][3], b_ = (int16_t)V[30][0]; unsigned f_ = (a_ > b_ || (a_ == b_ && (CO[3] & 3) != 3)); uint16_t r_ = f_ ? V[27][3] : V[30][0]; CC[3] = f_; CO[3] = 0; A[3] = LSETLO(A[3], r_); V[6][3] = r_; }
+    { int16_t a_ = (int16_t)V[27][7], b_ = (int16_t)V[30][0]; unsigned f_ = (a_ > b_ || (a_ == b_ && (CO[7] & 3) != 3)); uint16_t r_ = f_ ? V[27][7] : V[30][0]; CC[7] = f_; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[6][7] = r_; }
+    { uint16_t r_ = (CC[3] & 1) ? V[27][3] : V[31][0]; CO[3] = 0; A[3] = LSETLO(A[3], r_); V[6][3] = r_; }
+    { uint16_t r_ = (CC[7] & 1) ? V[27][7] : V[31][0]; CO[7] = 0; A[7] = LSETLO(A[7], r_); V[6][7] = r_; }
+    A[0] = L48((int64_t)(((uint32_t)V[20][0] * V[26][3]) >> 16)); V[5][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[20][2] * V[26][3]) >> 16)); V[5][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[20][4] * V[26][7]) >> 16)); V[5][4] = LLOW(A[4]);
+    A[6] = L48((int64_t)(((uint32_t)V[20][6] * V[26][7]) >> 16)); V[5][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[20][7] * V[26][7]) >> 16)); V[5][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[21][0] * V[26][3]); V[5][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[21][2] * V[26][3]); V[5][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[21][4] * V[26][7]); V[5][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[21][6] * V[26][7]); V[5][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[21][7] * V[26][7]); V[5][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[20][0] * (int16_t)V[6][3]); V[5][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[20][2] * (int16_t)V[6][3]); V[5][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[20][4] * (int16_t)V[6][7]); V[5][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[20][6] * (int16_t)V[6][7]); V[5][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[20][7] * (int16_t)V[6][7]); V[5][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][0] * (int16_t)V[6][3]) << 16)); V[4][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][2] * (int16_t)V[6][3]) << 16)); V[4][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][4] * (int16_t)V[6][7]) << 16)); V[4][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][6] * (int16_t)V[6][7]) << 16)); V[4][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[21][7] * (int16_t)V[6][7]) << 16)); V[4][7] = LMID(A[7]);
+    A[0] = L48((int64_t)(((uint32_t)V[5][0] * V[19][0]) >> 16)); V[5][0] = LLOW(A[0]);
+    A[2] = L48((int64_t)(((uint32_t)V[5][2] * V[19][0]) >> 16)); V[5][2] = LLOW(A[2]);
+    A[4] = L48((int64_t)(((uint32_t)V[5][4] * V[19][0]) >> 16)); V[5][4] = LLOW(A[4]);
+    A[6] = L48((int64_t)(((uint32_t)V[5][6] * V[19][0]) >> 16)); V[5][6] = LLOW(A[6]);
+    A[7] = L48((int64_t)(((uint32_t)V[5][7] * V[19][0]) >> 16)); V[5][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)(int16_t)V[4][0] * V[19][0]); V[4][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)(int16_t)V[4][2] * V[19][0]); V[4][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)(int16_t)V[4][4] * V[19][0]); V[4][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)(int16_t)V[4][6] * V[19][0]); V[4][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)(int16_t)V[4][7] * V[19][0]); V[4][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[5][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[5][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[5][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[5][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[5][7] = LLOW(A[7]);
+    A[0] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[1][0] * (int16_t)V[30][1]) << 16)); V[7][0] = LMID(A[0]);
+    A[2] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[1][2] * (int16_t)V[30][1]) << 16)); V[7][2] = LMID(A[2]);
+    A[4] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[1][4] * (int16_t)V[30][1]) << 16)); V[7][4] = LMID(A[4]);
+    A[6] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[1][6] * (int16_t)V[30][1]) << 16)); V[7][6] = LMID(A[6]);
+    A[7] = L48((int64_t)((uint64_t)((int64_t)(int16_t)V[1][7] * (int16_t)V[30][1]) << 16)); V[7][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[5][0] * (int16_t)V[0][0]); V[7][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[5][2] * (int16_t)V[0][2]); V[7][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[5][4] * (int16_t)V[0][4]); V[7][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[5][6] * (int16_t)V[0][6]); V[7][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[5][7] * (int16_t)V[0][7]); V[7][7] = LLOW(A[7]);
+    A[0] = L48(A[0] + (int64_t)((uint64_t)((int64_t)(int16_t)V[4][0] * (int16_t)V[0][0]) << 16)); V[6][0] = LMID(A[0]);
+    A[2] = L48(A[2] + (int64_t)((uint64_t)((int64_t)(int16_t)V[4][2] * (int16_t)V[0][2]) << 16)); V[6][2] = LMID(A[2]);
+    A[4] = L48(A[4] + (int64_t)((uint64_t)((int64_t)(int16_t)V[4][4] * (int16_t)V[0][4]) << 16)); V[6][4] = LMID(A[4]);
+    A[6] = L48(A[6] + (int64_t)((uint64_t)((int64_t)(int16_t)V[4][6] * (int16_t)V[0][6]) << 16)); V[6][6] = LMID(A[6]);
+    A[7] = L48(A[7] + (int64_t)((uint64_t)((int64_t)(int16_t)V[4][7] * (int16_t)V[0][7]) << 16)); V[6][7] = LMID(A[7]);
+    A[0] = L48(A[0] + (int64_t)V[30][0] * (int16_t)V[30][0]); V[7][0] = LLOW(A[0]);
+    A[2] = L48(A[2] + (int64_t)V[30][2] * (int16_t)V[30][0]); V[7][2] = LLOW(A[2]);
+    A[4] = L48(A[4] + (int64_t)V[30][4] * (int16_t)V[30][0]); V[7][4] = LLOW(A[4]);
+    A[6] = L48(A[6] + (int64_t)V[30][6] * (int16_t)V[30][0]); V[7][6] = LLOW(A[6]);
+    A[7] = L48(A[7] + (int64_t)V[30][7] * (int16_t)V[30][0]); V[7][7] = LLOW(A[7]);
+    { int16_t a_ = (int16_t)V[6][1], b_ = (int16_t)V[29][1]; unsigned f_ = (a_ > b_ || (a_ == b_ && (CO[1] & 3) != 3)); uint16_t r_ = f_ ? V[6][1] : V[29][1]; CC[1] = f_; CO[1] = 0; A[1] = LSETLO(A[1], r_); V[6][1] = r_; }
+    x->v[7][0] = V[7][0];
+    x->v[7][2] = V[7][2];
+    x->v[7][4] = V[7][4];
+    x->v[7][6] = V[7][6];
+    x->v[7][7] = V[7][7];
+    x->v[26][0] = V[26][0];
+    x->v[26][1] = V[26][1];
+    x->v[26][2] = V[26][2];
+    x->v[27][0] = V[27][0];
+    x->v[27][1] = V[27][1];
+    x->v[27][2] = V[27][2];
+    x->vco1 = CO[1] & 1;
+}
+/* vtx24: the groups of X each group of the result is computed from */
+static const uint8_t indy_carry_vtx24_need[IVX_NGROUP + 1] = { 0, 0, IVX_V26, 0, 0, 0, 0, 0 };
+
 static void indy_carry_texgen(struct indy_vx *x, struct hle_task *t, const uint32_t *r)
 {
     uint16_t V[32][8];
@@ -5683,3 +6013,4 @@ static const uint8_t indy_carry_texgen_need[IVX_NGROUP + 1] = { IVX_V78, IVX_V13
 
 #define INDY_CARRY_TRI(X) X(2, nbf) X(3, nbz) X(1, nsz) X(9, nuz) X(6, pbf) X(7, pbz) X(5, psz) X(13, puz)
 #define INDY_CARRY_VTX(X) X(0, vtx) X(1, vtx_odd)
+#define INDY_CARRY_VTX24(X) X(0, vtx24)

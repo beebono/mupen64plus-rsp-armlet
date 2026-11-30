@@ -59,6 +59,8 @@ struct indy {
  * A vertex load makes V78, V13 and VCO known (from its last pair and the matrix) and V26 unknown; a drawn triangle computes X from X (the generated functions, with the groups
  * each result needs); everything else that runs vector code makes X unknown. A bit-12 triangle whose lanes are not known declines the task. */
 enum { IVX_V78 = 1, IVX_V13 = 2, IVX_V26 = 4, IVX_MEM = 8, IVX_VCO = 16, IVX_V0 = 32, IVX_SCR = 64, IVX_NGROUP = 7, IVX_ALL = 127 };
+enum { IVX_V2 = 128 };                  /* v2, lanes 4 .. 6: the second vertex of the pair behind a vertex load's last, which the transform by the second matrix (overlay 24) takes for its own second
+                                           vertex. Not one of the generated groups: known behind a vertex load and that transform only, never across tasks */
 struct indy_vx {
     uint16_t v[32][8];
     unsigned vco1;
@@ -78,6 +80,9 @@ static inline uint16_t ivx_mid(int64_t a) { int64_t h = a >> 16; return (uint16_
 #undef LMID
 #undef LSETLO
 #undef LCLAMP
+#ifndef INDY_CARRY_VTX24
+#define INDY_CARRY_VTX24(X)
+#endif
 typedef void (*ivx_tri_fn)(struct indy_vx *, struct hle_task *, const unsigned *, const unsigned *, uint16_t *);
 typedef void (*ivx_vtx_fn)(struct indy_vx *, struct hle_task *, unsigned);
 static const struct { ivx_tri_fn fn; const uint8_t *need; } ivx_tri[16] = {     /* untextured << 3 | parity << 2 | bit 12 << 1 | z */
@@ -88,6 +93,11 @@ static const struct { ivx_tri_fn fn; const uint8_t *need; } ivx_tri[16] = {     
 static const struct { ivx_vtx_fn fn; const uint8_t *need; } ivx_vtx[4] = {    /* 2 with fog + 1 for the last pair of an odd count (it stores one record) */
 #define X(i, n) [i] = { indy_carry_##n, indy_carry_##n##_need },
     INDY_CARRY_VTX(X)
+#undef X
+};
+static const ivx_vtx_fn ivx_vtx24[2] = {                                       /* with fog */
+#define X(i, n) [i] = indy_carry_##n,
+    INDY_CARRY_VTX24(X)
 #undef X
 };
 /* the groups known after a function whose results need `need` */
@@ -174,7 +184,7 @@ static int flush(struct indy *f)
 }
 
 /* ---- the commands --------------------------------------------------------------------------------------------------------------------------------------------------------- */
-enum { K_FALLBACK = 0, K_NOP, K_POLL, K_RDP, K_REFILL, K_GCLR, K_GSET, K_TEXTURE, K_MOVEWORD, K_OTHER_L, K_OTHER_H, K_DL, K_BRANCH, K_ENDDL, K_LOAD, K_STREAM, K_TRI1, K_TRI2 };
+enum { K_FALLBACK = 0, K_NOP, K_POLL, K_RDP, K_REFILL, K_GCLR, K_GSET, K_TEXTURE, K_MOVEWORD, K_OTHER_L, K_OTHER_H, K_DL, K_BRANCH, K_ENDDL, K_LOAD, K_STREAM, K_TRI1, K_TRI2, K_OVL };
 enum { RET_DEFERRED = 1000, MAX_SUB = 3, RA_TEXRECT = 0xbc };
 
 /* the table at DMEM 0xb6 (class 0) and, for the commands 0xa9 .. 0xdf of classes 1 and 2, the same entries from index op - 0xa9 */
@@ -195,6 +205,7 @@ static unsigned classify(unsigned pc)
     case 0x774: return K_ENDDL;
     case 0xc90: return K_LOAD;
     case 0xd18: return K_STREAM;
+    case 0xa5c: return K_OVL;
     case 0xb20: return K_TRI1;
     case 0xb40: return K_TRI2;
     }
@@ -363,7 +374,9 @@ static uint64_t hash_imem(const struct hle_task *t, unsigned lo, unsigned len)
 /* the images of the overlays that were seen (the hash of the bytes the manager transfers) */
 static const struct { unsigned n; uint64_t hash; } known_ovl[] = {
     { 3, 0xad0f7aedf84d309dull },
+    { 24, 0xebfaa23c2ba098f5ull },
     { 27, 0x50ec89682d4e16acull },
+    { 33, 0x73c140b1a7f885edull },
     { 42, 0xab09363dcbc9fd3bull },
     { 45, 0x7f894a46f34e7835ull },
 };
@@ -375,10 +388,10 @@ static int overlay(struct indy *f, unsigned n)
     uint32_t src;
     if (f->trace)
         fprintf(stderr, "OVERLAY %u (loaded %u)\n", n, hle_dm8(t, 0x143));
-    /* What an overlay's code does to X, from a scan of its image (tools/indy/ovlscan.py; the images are the known ones, by hash): the lighting (27) and the indexed vertex fetch (45) write
+    /* What an overlay's code does to X, from a scan of its image (tools/indy/ovlscan.py; the images are the known ones, by hash): the two lightings (27, 33) and the indexed vertex fetch (45) write
      * neither v26 nor v27 and leave only to the command loop / the vertex code; the texture generation (42) writes four lanes of v7 / v8 (its caller applies the generated function);
      * the clipper (3) calls the triangle and reciprocal code: not followed */
-    if (n == 27 || n == 45)
+    if (n == 27 || n == 33 || n == 45 || n == 24)
         f->vx->ok &= IVX_V26 | IVX_MEM | IVX_SCR;           /* (the lighting's caller sets the rest: cmd_lights) */
     else if (n != 42) {
         f->vx->ok = 0;
@@ -492,7 +505,9 @@ static int cmd_vertices(struct indy *f, unsigned n)
             }
             x->v[0][6] = hle_dm16(t, 0x134);            /* (the viewport scale, which the vertex code's prologue loads into both halves of v0) */
             x->v[0][7] = hle_dm16(t, 0x136);
-            x->ok = (x->ok & (IVX_MEM | IVX_SCR)) | IVX_V78 | IVX_V13 | IVX_VCO | IVX_V0 | ok26;
+            for (k = 0; k < 3; k++)                     /* (the load of the pair behind the last: 0x958) */
+                x->v[2][4 + k] = hle_dm16(t, POS + 16 * np + 8 + 2 * k);
+            x->ok = (x->ok & (IVX_MEM | IVX_SCR)) | IVX_V78 | IVX_V13 | IVX_VCO | IVX_V0 | IVX_V2 | ok26;
         } else
             x->ok = 0;
     }
@@ -559,6 +574,8 @@ enum { COLS = 0x480, CTAB = 0xd40, SCALE = 0x158, SCALE_ON = 0x58b };
  * first expanded to 32 bits in place (r5 g6 b5 at the top of each byte, alpha 255). Then, when w1 bit 31 or the byte at DMEM 0x58b is negative, the table is scaled by the bytes at 0x158 (one factor per channel) and copied to
  * 0xd40 (the colour table that the triangles read), four entries at a time; otherwise the lighting overlay (27, or 33 with bit 22 of w0) computes them. */
 static int cmd_lights(struct indy *f, uint32_t w1, unsigned ok0);
+static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0);
+static int cmd_ovl(struct indy *f);
 
 static int cmd_colours(struct indy *f)
 {
@@ -581,7 +598,7 @@ static int cmd_colours(struct indy *f)
         if (rc != HLE_OK)
             return rc;
         if ((w0 >> 22) & 1)
-            return hle_decline(t, "overlay 33");
+            return MUT(771, cmd_lights33(f, w1, ok0), hle_decline(t, "overlay 33"));
         return cmd_lights(f, w1, ok0);
     }
     {
@@ -745,6 +762,94 @@ static int cmd_lights(struct indy *f, uint32_t w1, unsigned ok0)
     return HLE_OK;
 }
 
+/* The second lighting overlay (33; pc 0xd60 .. 0xfa4): the table is counted in pairs, np = (entries + 1) / 2, and cleared 32 bytes at a time. A light of type 0 is the ambient one of overlay 27.
+ * When the word at 0x5a8 is not -1 the whole table is then multiplied by its four bytes (a tint). The two words at 0x5b0 are cleared when there was a light. Its other lights (point lights on positions
+ * indexed by the bytes at 0x380, a type that adds without the base colour; docs/ucode-indy.md section 9) are declined: the captured tasks have such lights, but two deliberate errors in their
+ * code changed no result in 512 of them (they seem to contribute nothing there), so it could not be checked. */
+static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0)
+{
+    struct hle_task *t = f->t;
+    unsigned n = (w1 >> 24) & 127, np = (n + 1) >> 1, nl = hle_dm8(t, SCALE_ON), l, p, i, a3, c, tint;
+    int16_t scl[8], last0[8], lastold[8];
+    struct indy_vx *x = f->vx;
+    if (!np)
+        return hle_decline(t, "a lit colour table of no entries");
+    if (nl > 24)
+        return hle_decline(t, "more lights than fit");
+    if (hle_dm16(t, 0x30))
+        return hle_decline(t, "the constant the table is cleared with is not 0");
+    if (CTAB + 8 * np > 0x1000 || CTAB + 32 * ((np + 3) / 4) > 0x1000)
+        return hle_decline(t, "a colour table past the end of DMEM");
+    for (c = 0; c < 32 * ((np + 3) / 4); c++)
+        hle_st8(t, CTAB + c, 0);
+    memset(last0, 0, sizeof last0);
+    memset(lastold, 0, sizeof lastold);
+    for (i = 0; i < 8; i++)
+        scl[i] = luv(hle_dm8(t, SCALE + i));
+    for (l = 0, a3 = 0xb00; l < nl; l++, a3 += 24) {
+        unsigned type = hle_dm8(t, a3 + 19);
+        int16_t lc[8];
+        for (i = 0; i < 3; i++)
+            lc[i] = lc[4 + i] = luv(hle_dm8(t, a3 + 16 + i));
+        lc[3] = lc[7] = 0;
+        if (type)                                       /* (see above) */
+            return hle_decline(t, "overlay 33: a light that is not the ambient one");
+        for (p = 0; p < np; p++) {
+            int16_t sc[8], old[8], v0[8], v1[8];
+            unsigned tb = CTAB + 8 * p, bb = COLS + 8 * p;
+            for (i = 0; i < 8; i++) {
+                sc[i] = vmulf(luv(hle_dm8(t, bb + i)), scl[i]);
+                old[i] = luv(hle_dm8(t, tb + i));
+            }
+            for (i = 0; i < 8; i++)
+                v1[i] = lc[i];
+            for (i = 0; i < 8; i++) {
+                v0[i] = vmulf_add(sc[i], v1[i], old[i]);
+                if ((i & 3) == 3)
+                    v0[i] |= sc[i];
+                hle_st8(t, tb + i, (uint8_t)(v0[i] >> 7));
+                last0[i] = v0[i];
+                lastold[i] = old[i];
+            }
+        }
+    }
+    if (!nl) {                                          /* (no light: straight back to the loop) */
+        x->v[7][0] = 0x100;
+        x->v[14][2] = x->v[14][6] = hle_dm16(t, 0x32);
+        x->vco1 = 0;
+        x->v[0][6] = x->v[0][7] = 0;
+        x->ok = (ok0 & (IVX_V26 | IVX_MEM | IVX_SCR | IVX_V78 | IVX_V13)) | IVX_VCO | IVX_V0;
+        return HLE_OK;
+    }
+    hle_st32(t, 0x5b0, 0);
+    hle_st32(t, 0x5b4, 0);
+    tint = hle_dm32(t, 0x5a8) != 0xffffffffu;
+    if (tint && MUT(774, 1, 0)) {
+        int16_t tn[4];
+        for (i = 0; i < 4; i++)
+            tn[i] = luv(hle_dm8(t, 0x5a8 + i));
+        for (p = 0; p < np; p++)
+            for (i = 0; i < 8; i++)
+                hle_st8(t, CTAB + 8 * p + i, (uint8_t)(vmulf(luv(hle_dm8(t, CTAB + 8 * p + i)), tn[i & 3]) >> 7));
+        last0[6] = tn[2];
+        last0[7] = tn[3];
+    }
+    /* X behind the overlay (its image: tools/indy/ovlscan.py), as for overlay 27: v7's first lane, v14 and the VCO carry are constants, v8 the last pair's old colours, v0 its new ones or the tint,
+     * v15 the positions a point light loaded for the pair behind the last */
+    {
+        static const uint8_t ln[5] = { 0, 2, 4, 6, 7 };
+        x->v[7][0] = 0x100;
+        x->v[14][2] = x->v[14][6] = hle_dm16(t, 0x32);
+        x->vco1 = 0;
+        x->v[0][6] = (uint16_t)last0[6];
+        x->v[0][7] = (uint16_t)last0[7];
+        for (i = 0; i < 5; i++)
+            x->v[8][ln[i]] = (uint16_t)lastold[ln[i]];
+        x->ok = (ok0 & (IVX_V26 | IVX_MEM | IVX_SCR | IVX_V78 | IVX_V13)) | IVX_VCO | IVX_V0;
+    }
+    return HLE_OK;
+}
+
 /* ---- the data loader ------------------------------------------------------------------------------------------------------------------------------------------------------- */
 /* The vertex data comes in a stream of chunks: the state is DMEM[0xfd4] (the RDRAM address of the next byte), [0xfd8] (the address of the chunk after the current one) and [0xfdc] (the bytes left
  * in the current one). A chunk is an 8-byte header (the link and a word that is not used) and its data, 256 bytes unless the 0x02 command that started the stream says otherwise. */
@@ -815,6 +920,83 @@ static int cmd_load(struct indy *f)
     case 3: hle_st8(t, 0x58b, (uint8_t)(w1 >> 24)); break;
     default: return -1;
     }
+    return HLE_OK;
+}
+
+/* ---- op 0x05: an overlay by number (pc 0xa5c) -------------------------------------------------------------------------------------------------------------------------- */
+/* Overlay 24 (pc 0xd60 .. 0xe14): the vertices whose bit is set in the low half of w0 (bit k: the position at 0x170 + 8 k, the record at 0x600 + 40 k) are transformed again, by the matrix at 0xe40 and
+ * without the offset vector, one at a time through the vertex code (0x8bc with a count of 1): the record's clip coordinates, flags, screen position and 1 / w are replaced, with fog its fog byte. The
+ * vertex code works on pairs: the second vertex of each is what v2's second half holds (the positions a vertex load fetched for the pair behind its last), and of it the flags stay in t3 and, with fog,
+ * the fog byte goes to the next record. s8 is left at the overlay's return address. */
+static int cmd_ovl(struct indy *f)
+{
+    struct hle_task *t = f->t;
+    struct indy_vx *x = f->vx;
+    unsigned n = f->w1 & 63, mask = f->w0 & 0xffff, k, i, ok0 = x->ok, done = 0, fog = (REG(f, R_S5) & GEOM_FOG) != 0;
+    static const uint8_t ln[5] = { 0, 2, 4, 6, 7 };
+    struct f3d_vctx c;
+    int rc;
+    if (n != 24)
+        return -1;
+    if (!(ok0 & IVX_V2) || !ivx_vtx24[fog] || MUT(775, 0, 1))
+        return hle_decline(t, "the transform by the second matrix behind code whose leftovers are not followed");
+    REG(f, R_A1) = n;
+    if ((rc = overlay(f, n)) != HLE_OK)
+        return rc;
+    indy_vctx(f, &c);
+    f3d_load_mtx(&c.mp, t->dmem, 0xe40, 0);
+    c.geom = fog ? F3D_G_FOG : 0;
+    for (k = 0; k < 16; k++) {
+        struct f3d_vin in[2];
+        struct f3d_vtx out[2];
+        unsigned a = VREC + VSTRIDE * k;
+        if (!(mask >> k & 1))
+            continue;
+        memset(in, 0, sizeof(in));
+        in[0].x = (int16_t)hle_dm16(t, POS + 8 * k);
+        in[0].y = (int16_t)hle_dm16(t, POS + 8 * k + 2);
+        in[0].z = (int16_t)hle_dm16(t, POS + 8 * k + 4);
+        in[1].x = (int16_t)x->v[2][4];
+        in[1].y = (int16_t)x->v[2][5];
+        in[1].z = (int16_t)x->v[2][MUT(776, 6, 5)];
+        f3d_vtx_xform(&c, in, 2, out);
+        for (i = 0; i < 4; i++) {
+            hle_st16(t, a + 2 * i, (uint16_t)out[0].cx[i]);
+            hle_st16(t, a + 8 + 2 * i, out[0].cf[i]);
+        }
+        hle_st16(t, a + 24, (uint16_t)out[0].sx);
+        hle_st16(t, a + 26, (uint16_t)out[0].sy);
+        hle_st16(t, a + 28, (uint16_t)out[0].sz);
+        hle_st16(t, a + 30, out[0].szf);
+        hle_st16(t, a + 32, (uint16_t)out[0].rwi);
+        hle_st16(t, a + 34, out[0].rwf);
+        hle_st16(t, a + 36, out[0].flags);
+        if (fog) {
+            hle_st8(t, a + 19, out[0].col[3]);
+            hle_st8(t, a + 40 + 19, out[1].col[3]);
+        }
+        REG(f, R_T3) = (out[0].flags & 0x7070u) | ((uint32_t)(out[1].flags & 0x7070u) << 16);
+        ivx_vtx24[fog](x, t, POS + 8 * k);
+        if ((k & 1) && MUT(777, 1, 0))                  /* (the vertex code's load of the next positions, 0x958: a whole row when it starts at one, else the first half only) */
+            for (i = 0; i < 3; i++)
+                x->v[2][4 + i] = hle_dm16(t, POS + 8 * (k + 2) + 2 * i);
+        done = 1;
+    }
+    REG(f, R_S8) = 0x1e08;
+    /* X: v8, v13 .. v15 are rows of the second matrix (the overlay's own loads), v0 the viewport scale; v7, v26 / v27 and the VCO carry as the vertex code leaves them for each vertex */
+    for (i = 0; i < 5; i++)
+        x->v[8][ln[i]] = hle_dm16(t, 0xe40 + 2 * (ln[i] & 3));
+    for (i = 2; i < 8; i += 4) {
+        x->v[13][i] = hle_dm16(t, 0xe40 + 40 + 2 * (i & 3));
+        x->v[14][i] = hle_dm16(t, 0xe40 + 48 + 2 * (i & 3));
+        x->v[15][i] = hle_dm16(t, 0xe40 + 56 + 2 * (i & 3));
+    }
+    x->v[0][6] = hle_dm16(t, 0x134);
+    x->v[0][7] = hle_dm16(t, 0x136);
+    x->ok = (ok0 & (IVX_MEM | IVX_SCR | IVX_V2 | IVX_V26)) | IVX_V13 | IVX_V0 | (done ? IVX_V78 | IVX_VCO : ok0 & (IVX_V78 | IVX_VCO));
+    if (!x->first)
+        x->first = 2;
+    f->vx_events++;
     return HLE_OK;
 }
 
@@ -1141,6 +1323,20 @@ static int tri_clip(struct indy *f, unsigned t3, unsigned t4, unsigned t5, unsig
     f3d_clip_tri_seq(&c, vp, &co);
     if (!co.ntri)
         return hle_decline(t, "a triangle that the clipper discards");
+    /* the two polygon lists (record addresses, a zero behind the last): the triangle at 0x560, then the polygon behind each plane at 0x574 and 0x560 in turn. They lie where a colour table of
+     * more than 56 entries is loaded, and the lighting reads its last pair's entries from there */
+    hle_st16(t, 0x560, (uint16_t)t3);
+    hle_st16(t, 0x562, (uint16_t)t4);
+    hle_st16(t, 0x564, (uint16_t)t5);
+    hle_st16(t, 0x566, 0);
+    for (p = 0; p < co.npass && MUT(778, 1, 0); p++) {
+        unsigned base = (p & 1) ? 0x560 : 0x574;
+        for (k = 0; k < co.pass_n[p]; k++) {
+            const struct f3d_vtx *q = co.pass[p][k];
+            hle_st16(t, base + 2 * k, (uint16_t)(q >= v && q < v + 3 ? a[q - v] : 0x380 + 40 * (unsigned)(q - co.nv)));
+        }
+        hle_st16(t, base + 2 * k, 0);
+    }
     for (i = 0; i < co.nnew; i++)
         f3d_store_vtx(&co.nv[i], t->dmem, 0x380 + 40 * i);
     for (i = 0; i < co.ntri; i++) {
@@ -1285,6 +1481,13 @@ static int step(struct indy *f, int *done)
             }
             break;
         case K_STREAM: rc = cmd_stream(f); break;
+        case K_OVL:
+            if ((rc = cmd_ovl(f)) == -1) {
+                f->fallbacks[op]++;
+                REG(f, R_S1) = s1;
+                return -1;
+            }
+            break;
         case K_TRI1:
         case K_TRI2:
             rc = cmd_tri(f, off, kind == K_TRI2);
@@ -1541,9 +1744,9 @@ static int indy_task(struct hle_task *t, struct indy_vx *vxp)
 
 static const struct hle_family l_fam = { .name = "indy", .run = indy_run };
 
-/* DMEM dead at the end of a task: the return address the overlay manager parks (0x16a), the command buffer (the lean mode does not fill it), the registers the deferred list saves (0x590 ..), the scratch of the overlays and of the triangle code (0xf80 ..), the clipper's polygon lists (0x560 ..) */
-static const struct hle_dead_range l_dead[] = { { 0x16a, 0x16c }, { 0x270, 0x378 }, { 0x590, 0x596 }, { 0xf80, 0xfd0 }, { 0x560, 0x58a } };
+/* DMEM dead at the end of a task: the return address the overlay manager parks (0x16a), the command buffer (the lean mode does not fill it), the registers the deferred list saves (0x590 ..), the scratch of the overlays and of the triangle code (0xf80 ..) */
+static const struct hle_dead_range l_dead[] = { { 0x16a, 0x16c }, { 0x270, 0x378 }, { 0x590, 0x596 }, { 0xf80, 0xfd0 } };
 
-HLE_UCODE(l_indy_new) = { .id = 0xa6c64e8d82ca6346ull, .name = "Indiana Jones and the Infernal Machine", .fam = &l_fam, .flags = HLE_F_REGS_LIVE, .live_sregs = (1u << 11) | (1u << 30), .live_vregs = 1u << 7 | 1u << 8 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 26 | 1u << 27, .ring_off = 0xfe8, .dead = l_dead, .n_dead = 5 };
+HLE_UCODE(l_indy_new) = { .id = 0xa6c64e8d82ca6346ull, .name = "Indiana Jones and the Infernal Machine", .fam = &l_fam, .flags = HLE_F_REGS_LIVE, .live_sregs = (1u << 11) | (1u << 30), .live_vregs = 1u << 7 | 1u << 8 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 26 | 1u << 27, .ring_off = 0xfe8, .dead = l_dead, .n_dead = 4 };
 
 #endif

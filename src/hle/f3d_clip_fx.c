@@ -160,6 +160,7 @@ void f3d_clip_tri_seq(const struct f3d_vctx *c, const struct f3d_vtx *const v[3]
     o->ntri = 0;
     o->nnew = 0;
     o->npoly = 0;
+    o->npass = 0;
     for (int p = 0; p < 6; p++) {
         const u16 mask = c->plane_mask[p];
         unsigned m = 0, idx = 1;
@@ -193,6 +194,9 @@ void f3d_clip_tri_seq(const struct f3d_vctx *c, const struct f3d_vtx *const v[3]
             return;                                                    /* everything is outside: the triangle is discarded */
         memcpy(poly, out, m * sizeof(poly[0]));
         n = m;
+        memcpy(o->pass[p], out, m * sizeof(out[0]));
+        o->pass_n[p] = (uint8_t)m;
+        o->npass = (unsigned)p + 1;
     }
     for (unsigned i = 0; i < n; i++)
         o->poly[i] = poly[i];

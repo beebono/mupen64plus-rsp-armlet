@@ -153,6 +153,9 @@ struct f3d_clip_out {
     const struct f3d_vtx *tri[7][3];/* the fan triangles in submission order, vertices as pointers to the inputs or to nv[] */
     const struct f3d_vtx *poly[10]; /* f3d_clip_tri_seq: the polygon */
     unsigned npoly;
+    const struct f3d_vtx *pass[6][10];  /* f3d_clip_tri_seq: the polygon behind each plane (pass_n vertices; npass planes were done) */
+    uint8_t pass_n[6];
+    unsigned npass;
 };
 /* Clips the triangle v[0..2] (command order) against the six planes. c supplies the clip ratio, persp, viewport, fog and geometry state the new vertices are completed with; the colours and texture coordinates are
  * interpolated. */

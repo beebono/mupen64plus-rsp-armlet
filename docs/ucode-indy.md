@@ -79,7 +79,7 @@ Lighting (overlay 27, op 0x19 with a non-negative factor): section 3 of hle_indy
 
 ## 7. What stays on the JIT
 
-Unknown overlay images (hashes in hle_indy.c), overlay 33, ops other than the table above, a triangle without the shade block, a triangle the clipper discards, the clipper with fog on,
+Unknown overlay images (hashes in hle_indy.c), the overlays that op 0x05 calls other than 24 (36 and 39: section 9), ops other than the table above, a triangle without the shade block, a triangle the clipper discards, the clipper with fog on,
 and the cases of section 8 in which the lanes a command reads from the vector unit are not known.
 
 ## 8. What the vector unit carries between commands
@@ -136,3 +136,25 @@ The emulator reproduces the interpreter's vector registers, accumulator and flag
 (the point light's unaligned, command-buffer read) that no RDP output showed.
 
 **Cost**: 1.4 to 2.2 times the JIT's speed on four heavy tasks (`--bench`), the generated code not optimised (it runs for every drawn triangle).
+
+## 9. The overlays of the later scenes (2026-11-29)
+
+A scene behind the game's first minute uses three more pieces of code. Two are native:
+
+- **Overlay 33**, the second lighting overlay (the colour command with bit 22 of w0; `cmd_lights33`): the ambient light and the tint are native, **its other lights are declined**: 380 of the 1024 captured tasks have them, but two deliberate
+  errors in a first version of their code changed no result in 512 tasks (they seem to contribute nothing there), so the code could not be checked and was taken out. What it has to do: The table is counted in pairs, np = (entries + 1) / 2. A light of type 0 is overlay 27's ambient
+  one. Every other type is a point light on positions: the two vertices of pair p are at 0x170 + the bytes at 0x380 + 2 p and + 2 p + 1, the light's position is its first or, per lane by the 2 bits per pair
+  of the words at 0x5b0 / 0x5b4, its second; the attenuation is overlay 27's. Type 4 adds the light's colour times the attenuation to the table (no base colour). When the word at 0x5a8 is not -1 the
+  whole table is then multiplied by its four bytes. X behind it as for overlay 27 (v0 is the tint when there is one).
+- **Op 0x05** (pc 0xa5c) runs the overlay whose number is the low 6 bits of w1. **Overlay 24** (`cmd_ovl`) transforms the vertices whose bit is set in the low half of w0 again, by the matrix at 0xe40
+  and without the offset vector, one at a time through the vertex code (pc 0x8bc with a count of 1). The vertex code works on pairs: the second vertex of each is what the second half of v2 holds, the
+  positions a vertex load fetched for the pair behind its last (and, behind an odd vertex k, the positions of vertex k + 2: the vertex code's own load at 0x958). Of it the flags stay in t3 and, with fog,
+  its fog byte goes to the next record. X: `IVX_V2` (v2 lanes 4 .. 6, known behind a vertex load and this transform only), `indy_carry_vtx24()` per vertex, v8 / v13 .. v15 rows of the second matrix.
+
+Not native: **overlays 36 and 39** (op 0x05; the scene calls each about as often as it draws). 39 walks a table of records with positions and velocities (DMAed in and out through pc 0x080) and
+takes its randomness from `DPC_CLOCK` (mfc0 12); 36 builds geometry from such records through the vertex code. A task that calls either declines.
+
+**The clipper's lists.** Overlay 3 keeps two lists of record addresses at 0x560 and 0x574 (the triangle, then the polygon behind each plane in turn, a zero behind the last entry). A colour table of
+more than 56 entries is loaded over them, and the lighting reads its last pair's entries from there, so they are not dead: with `ARMLET_DMEM_POISON=mask` a 10800-frame run differed from the reference
+(call 9261) while 0x560 .. 0x58a was a dead range. The native clipper writes them now (`f3d_clip_out.pass`) and the range is compared.
+

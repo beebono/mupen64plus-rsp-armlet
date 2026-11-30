@@ -1546,3 +1546,24 @@ Regression of the shared changes (the triangle kernel's new input, the register 
 
 Not run on a device. Not done: a perturbation set made for this code (the old one rarely reaches it); the JIT-run tasks behind a decline are covered by the gates only.
 
+## Indiana Jones: overlay 33, op 0x05 / overlay 24, the clipper's lists (2026-11-29; docs/ucode-indy.md section 9)
+
+| check | result |
+|---|---|
+| captured tasks of a 10800-frame session (`test-output/indy2/snap2`, every sixth JIT-run task, 1024), `armlet-native-replay` | 603 native and equal, 421 declined (380 a point light of overlay 33, 7 op 0x05 with overlay 36 or 39, 34 bit 12 with lanes not known). No task with overlay 33 or 24 runs to its end natively |
+| the per-command lockstep (`HLE_INDY_HYBRID=1 ARMLET_HLE_EXACT=1 HLE_INDY_LOCKSTEP=1`: every command the C code implements against the interpreter from the same state, DMEM outside the dead ranges, the live registers and the DPC registers), every eighth of those tasks (128) | 0 differences. It found one: the second half of v2 behind an odd vertex of overlay 24 (t3) |
+| the lane check, the 509 first-minute tasks and those 128 (573 by name) | 0 with a wrong known lane. It found the clipper's lists (a colour entry read from the dead range) |
+| the first-minute tasks (509) with 0x560 .. 0x58a compared | 491 native and equal, as before |
+| gates, 10800 frames, `ref` against `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1` with `ARMLET_DMEM_POISON=mask`, and `armlet` | identical in all three (the poison run differed at call 9261 before the clipper wrote its lists); 3621 of 6080 tasks native, 3621 compared, 0 differences |
+
+Mutations, the per-command lockstep over 512 of those tasks (every second; the unmutated build: 0 of 512 with a difference):
+
+| mutation | tasks with a difference |
+|---|---|
+| 774 (overlay 33's tint dropped) | 48 of the 128-task sample |
+| 778 (the clipper's lists not written) | 49 of the 128 |
+| 776 (overlay 24: the second vertex's z from the y lane), 777 (v2 not updated behind an odd vertex) | 1 of 512 each: the case is rare in the captures |
+| 771, 775 (overlay 33 / 24 declined) | none, by construction |
+
+Two more (a point light's second position, the additive light type of overlay 33) were caught by nothing in 512 tasks, although 380 of the 1024 tasks have point lights under overlay 33 (they seem to contribute nothing there). That code is removed and those lights decline (380 tasks; they went on to overlay 36 / 39 and declined anyway).
+
