@@ -14,7 +14,8 @@ Within a build the texts have the same code and data segment. The ids differ in 
 Robot Spirits' counters, which change on every task) and, in five texts, in the order of two words at the loop head (the store of s6 = 0x7e0 is the delay slot of the class test, so s6 is set by every
 command instead of by the class-0 ones only). The front-end treats both orders alike and declines a sprite command before the task's first class-0 command, which no game sends.
 
-SpaceStation Silicon Valley loads another 2.0H text (`5c420d85`) with `G_LOAD_UCODE` from its F3DEX 1.23 host; a switch from the F3DEX 1.x front-end to the F3D one is not implemented.
+SpaceStation Silicon Valley loads the FIFO build (load key `5c420d8538019b3e`: the text is Wipeout 64's but for the two words at the loop head, the data is Wipeout 64's) with `G_LOAD_UCODE` from its F3DEX 1.23 host, for the 2D
+behind its 3D. The F3DEX 1.x front-end hands the task to this one at the load (`f3d_run_loaded`, record `l_spr_ss`; docs/native-f3dex.md, "F3DEX 1.x -> Sprite2D 2.0H").
 
 ## 1. Layout and skeleton
 

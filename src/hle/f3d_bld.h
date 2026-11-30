@@ -51,6 +51,8 @@ struct f3d_build {
 
 #ifdef ARMLET_NATIVE
 extern const struct hle_family f3d_fam;
+/* a Sprite2D build that another front-end's G_LOAD_UCODE starts: c is the interpreter at the host's handler, the registers set as its loop leaves them; runs the rest of the task */
+int f3d_run_loaded(struct hle_task *t, const struct hle_ucode *u, const struct hle_cpu *c);
 /* the RDP command sizes of a build with Wave Race's triangle code (its triangles carry a shade block the command byte does not announce): hle_ucode.rdp_cmd_size */
 unsigned f3d_wr_cmd_size(unsigned first_byte);
 #endif

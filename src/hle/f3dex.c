@@ -24,6 +24,7 @@
 #include "f3dex_fx.h"
 #include "f3dex_dmem.h"
 #include "f3dex_bld.h"
+#include "f3d_bld.h"
 
 /* test builds only (scripts/build.sh native --tools --hmut=N, tools/hle/mutcheck_fuzz.sh): a deliberate error N, to show that the tests catch it (docs/testing.md) */
 #ifdef ARMLET_HLE_MUTATE
@@ -814,11 +815,10 @@ static void load_took(const struct f3dex_task *f)
 
 /* The build a G_LOAD_UCODE loads: the one whose text is the first 0xf48 bytes at `src` (f3dex1_build.load_key; a build the probe latched for this text has the key as its id: probe.c, and comes first, as in the
  * F3DEX2 front-end's loaded_build). Only a build of this front-end can be taken over. The keys of the last two texts are remembered (compared with memcmp against RDRAM). NULL: not a registered (or latched) build. */
-static const struct hle_ucode *loaded_build(const struct hle_task *t, uint32_t src)
+static uint64_t text_key(const struct hle_task *t, uint32_t src)
 {
     static struct { uint8_t text[0xf48]; uint32_t addr; uint64_t key; int used; } slot[2];
     static unsigned next;
-    const struct hle_ucode *u;
     uint64_t key = 0;
     unsigned i;
     for (i = 0; i < 2; i++)
@@ -834,6 +834,13 @@ static const struct hle_ucode *loaded_build(const struct hle_task *t, uint32_t s
         slot[i].key = key;
         slot[i].used = 1;
     }
+    return key;
+}
+
+static const struct hle_ucode *loaded_build(const struct hle_task *t, uint32_t src)
+{
+    const struct hle_ucode *u;
+    uint64_t key = text_key(t, src);
     key = MUT(467, key, ~key);
     u = armlet_hle_find(key);
     if (u && !hle_build_usable(t, u))                   /* a derived build that is not latched is not taken over, and neither is a registered one in its place (ARMLET_PROBE_FORCE) */
@@ -854,6 +861,19 @@ static const struct hle_ucode *loaded_build(const struct hle_task *t, uint32_t s
         if (u->fam == &f3dex1_fam && key && hle_build_usable(t, u) && ((const struct f3dex1_build *)u->fam_data)->load_key == key)
             return u;
     return NULL;
+}
+
+/* A text of the F3D front-end that a G_LOAD_UCODE loads: Sprite2D 2.0H's FIFO build (SpaceStation Silicon Valley's 2D after its 3D; docs/ucode-sprite2d.md). The task goes on in that front-end
+ * (f3d_run_loaded) and ends there: Sprite2D has no G_LOAD_UCODE. Its code lies within the 0xf18 bytes the load copies, so nothing of the host's text that stays in IMEM is run. */
+static const struct hle_ucode *loaded_spr(const struct hle_task *t, uint32_t src)
+{
+    uint64_t key = text_key(t, src);
+    const struct hle_ucode *u = armlet_hle_find(key);
+    const struct f3d_build *sb;
+    if (!u || u->fam != &f3d_fam || !hle_build_usable(t, u))
+        return NULL;
+    sb = (const struct f3d_build *)u->fam_data;
+    return sb->spr && !sb->xbus && sb->load_key == key ? u : NULL;
 }
 
 /* The state of the loop from the interpreter at the first fetch of the microcode's command loop: at the start of the task and after the initialisation of a microcode that G_LOAD_UCODE started. Declines a state
@@ -971,6 +991,7 @@ static int load_ucode(struct f3dex_task *f, struct hle_cpu *c, uint32_t w0, uint
     struct hle_task *t = f->t;
     const struct f3dex_layout *L = f->L;
     const struct f3dex1_build *nb = f->b;
+    const struct hle_ucode *su = NULL;                  /* a Sprite2D text: the F3D front-end takes the task over */
     uint32_t src = w1 & 0x7ffff8, cur = f->uc & 0x7ffff8, size = ((w0 & 0xfff) | 7) + 1;
     int rc;
 
@@ -983,6 +1004,8 @@ static int load_ucode(struct f3dex_task *f, struct hle_cpu *c, uint32_t w0, uint
     }
     if (memcmp(t->rdram + src, t->rdram + cur, 0x1000)) {
         const struct hle_ucode *nu = loaded_build(t, src);
+        if (!nu)
+            nu = su = loaded_spr(t, src);
         if (MUT(463, 1, 0))                             /* (the probe derives a loaded text too, from a replay as well: the data image is what DMA fills DMEM 0 with, `size` bytes) */
             armlet_probe_note_load(src, hle_dm32(t, L->half1), (w0 & 0xfff) + 1);
         if (f->trace)
@@ -997,12 +1020,13 @@ static int load_ucode(struct f3dex_task *f, struct hle_cpu *c, uint32_t w0, uint
         if (!t->dx)
             load_took(f);
         f->nu = nu;
-        if (MUT(464, tail_differs(t->rdram + src, t->rdram + cur), 0)) {
+        if (!su && MUT(464, tail_differs(t->rdram + src, t->rdram + cur), 0)) {
             if (!t->dx)
                 load_note(f);
             return hle_decline(t, "G_LOAD_UCODE: the part of the text that stays in IMEM differs");
         }
-        nb = (const struct f3dex1_build *)nu->fam_data;
+        if (!su)
+            nb = (const struct f3dex1_build *)nu->fam_data;
         if (MUT(470, size < 0x800, 0)) {                /* the data segments of the builds differ in a few constants (the end of the overlay window ..) that the other build's code reads: only a whole image is a state the front-end knows */
             if (!t->dx)
                 load_note(f);
@@ -1019,7 +1043,8 @@ static int load_ucode(struct f3dex_task *f, struct hle_cpu *c, uint32_t w0, uint
 
     if (MUT(462, 0, 1))                                 /* (a mutation: the command does nothing) */
         return HLE_STOP;
-    sync_out(f);                                        /* RDRAM, the FIFO write pointer in DMEM and DPC_END as the microcode has them */
+    if (!su || MUT(779, 1, 0))
+        sync_out(f);                                        /* RDRAM, the FIFO write pointer in DMEM and DPC_END as the microcode has them */
     c->r[HLE_REG_T9] = w0;                              /* the registers as the loop head leaves them for the handler */
     c->r[HLE_REG_T8] = w1;
     c->r[HLE_REG_K0] = f->k0 + f->gp;
@@ -1033,6 +1058,11 @@ static int load_ucode(struct f3dex_task *f, struct hle_cpu *c, uint32_t w0, uint
     if (MUT(460, 0, 1))
         c->r[HLE_REG_K0] = f->k0 + f->gp + 8;
     c->pc = f->b->pc[F1PC_loaduc];
+    if (su) {
+        t->switched = 1;
+        hle_bind(t, su);
+        return f3d_run_loaded(t, su, c);                /* HLE_OK or a decline: the task ends in Sprite2D */
+    }
     c->stop_pc = nb->pc[F1PC_head];
     rc = hle_rsp_run(t, c);
     if (rc == HLE_OK)

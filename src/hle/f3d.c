@@ -875,6 +875,10 @@ static void make_kinds(struct f3d_task *f)
         f->kind[op] = (uint8_t)classify(f->b, 1, hle_dm16(f->t, f->L->jt0 + 2 * op) & 0xfff);
     for (op = 0xb0; op <= 0xbf; op++)
         f->kind[op] = (uint8_t)classify(f->b, 0, hle_dm16(f->t, f->L->jt2 + 2 * (op - 0x80)) & 0xfff);
+    /* Sprite2D loaded by a G_LOAD_UCODE: the host's command for it may come again in the 2D list (SpaceStation Silicon Valley EU). The class-2 dispatch of 0xaf reads the cell before the table,
+     * a cell of the class-0 table that holds the no-op */
+    if (f->b->spr && f->b->load_key && (hle_dm16(f->t, f->L->jt2 + 2 * (0xaf - 0x80)) & 0xfff) == f->b->pc[F3PC_nop])
+        f->kind[0xaf] = MUT(780, K3_NOP, K3_SETGEOM);
 }
 
 /* the end of the dead range of the build's table that starts at (or covers) the geometry buffer: the operand DMA may run up to there (0: none, every class-0 command with an operand declines) */
@@ -894,7 +898,8 @@ static unsigned geom_dead_end(const struct hle_ucode *u, unsigned a)
     return a;
 }
 
-static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
+/* lc: a host front-end's interpreter at the handler of its G_LOAD_UCODE (f3d_run_loaded), which loads this build's text and data and starts it; NULL at the start of a task */
+static int f3d_go(struct hle_task *t, const struct hle_ucode *u, const struct hle_cpu *lc)
 {
     const struct f3d_build *b = (const struct f3d_build *)u->fam_data;
     const struct f3d_layout *L = b->lay;
@@ -921,7 +926,14 @@ static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
     /* the boot code and the microcode's initialisation, on the interpreter, up to the command loop */
     if (!g_pr.on && getenv("F3D_PROF")) g_pr.on = 1;
     if (!g_pr.ops && getenv("F3D_OPS")) g_pr.ops = 1;
-    {
+    if (lc) {
+        c = *lc;
+        c.stop_pc = b->pc[F3PC_head];
+        c.steps = 0;
+        rc = hle_rsp_run(t, &c);
+        if (rc == HLE_STOP && (*t->cr[4] & 0x80))
+            return hle_decline(t, "yield request pending");
+    } else {
         uint32_t boot_w;
         PR_BEGIN();
         hle_cpu_init(t, &c, t->start_pc, 1u << 16);
@@ -1157,6 +1169,16 @@ end:
     return HLE_OK;
 }
 
+static int f3d_run(struct hle_task *t, const struct hle_ucode *u)
+{
+    return f3d_go(t, u, NULL);
+}
+
+int f3d_run_loaded(struct hle_task *t, const struct hle_ucode *u, const struct hle_cpu *c)
+{
+    return f3d_go(t, u, c);
+}
+
 const struct hle_family f3d_fam = { .name = "f3d", .run = f3d_run };
 
 /* Wave Race's triangles carry a shade block that the command byte does not announce when the shade bit is clear (10.5.2): the stream parser sizes the commands from their first byte */
@@ -1309,6 +1331,15 @@ F3D_UCODE(l_f3d_pd, 0xeb2cc8ed91b299e1ull, "Fast3D 2.0G-based (Perfect Dark)", l
 static const struct hle_dead_range l_dead_spr[] = {
     { 0x9e0, 0xfc0 },
 };
+/* SpaceStation Silicon Valley: its F3DEX 1.23 loads the FIFO build in the middle of a task (G_LOAD_UCODE, f3dex.c) and the task ends in it. The id is the load key, which no task text has.
+ * Dead besides the Sprite2D range: what the lean F3DEX 1.x path does not keep above the data image (its window, operand and output buffers and scratch, 0x9a0 ..) */
+static const struct f3d_build l_spr_fl = { .lay = &f3d_layout_h,
+    .pc = { 0x150, 0x198, 0x1c8, 0, 0, 0, 0xf10, 0, 0, 0xeb4, 0xeb8, 0xeac, 0, 0xe94, 0xe84, 0xe64, 0xe24, 0xe1c, 0xdf8, 0xde0, 0, 0, 0 },
+    .vptr_mul = 4, .spr = 1, .spr_draw = 0x388, .spr_flip = 0x360, .load_key = 0x5c420d8538019b3eull };
+static const struct hle_dead_range l_dead_spr_l[] = {
+    { 0x9a0, 0xfc0 },
+};
+F3D_UCODE(l_spr_ss, 0x5c420d8538019b3eull, "Sprite2D 2.0H (loaded by SpaceStation Silicon Valley's F3DEX 1.23)", l_spr_fl, l_dead_spr_l);
 #define SPR_X(var, ident, nm) F3D_UCODE_R(var, ident, "Sprite2D 2.0H XBUS (" nm ")", l_spr_x, l_dead_spr, 0, .flags = HLE_F_XBUS_OK)
 #define SPR_F(var, ident, nm) F3D_UCODE(var, ident, "Sprite2D 2.0H (" nm ")", l_spr_f, l_dead_spr)
 SPR_X(l_spr_gl, 0x9d0d289ffc583535ull, "Glover");

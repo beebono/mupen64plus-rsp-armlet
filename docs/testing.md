@@ -1567,3 +1567,17 @@ Mutations, the per-command lockstep over 512 of those tasks (every second; the u
 
 Two more (a point light's second position, the additive light type of overlay 33) were caught by nothing in 512 tasks, although 380 of the 1024 tasks have point lights under overlay 33 (they seem to contribute nothing there). That code is removed and those lights decline (380 tasks; they went on to overlay 36 / 39 and declined anyway).
 
+## SpaceStation Silicon Valley: F3DEX 1.23 handing the task to Sprite2D 2.0H (2026-11-29)
+
+The hand-over at `G_LOAD_UCODE` (docs/native-f3dex.md, "F3DEX 1.x -> Sprite2D 2.0H"). Captures: `ARMLET_HLE_CAPTURE` over 5400 frames of the USA ROM (every 11th task, 177) and the European one (28, taken while every task still declined).
+
+| check | result |
+|---|---|
+| `armlet-native-replay` over the 205 captures | 205 native == JIT, 0 declined (before: 124 of the 177 USA ones declined at the load; the European ones declined at the repeated 0xaf) |
+| 5400-frame gates, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1 ARMLET_DMEM_POISON=mask` and `armlet` | identical (hash, state, 6 pictures, audio) for both ROMs; verify 0 differences in 4031 (USA) and 3903 (Europe) tasks; every graphics task native (before: 1643 of 3584 in the USA ROM) |
+| the same gates on Pokemon Puzzle League and Yoshi's Story (loads of S2DEX 1.x), Wipeout 64 (Sprite2D as a task's own text) and Super Mario 64 (the F3D front-end) | identical, 0 verify differences, 0 declined |
+| mutation 460 (the list position passed to the handler 8 bytes on) | 124 of 177 USA captures differ (every task that loads) |
+| mutation 779 (the staged output not put out before the hand-over) | 124 of 177 |
+| mutation 462 (the load does nothing) | 2 differ, 123 decline at the Sprite2D commands that follow |
+| mutation 780 (the repeated 0xaf taken as G_SETGEOMETRYMODE) | 28 of 28 European captures. A first form of it (as G_RDPHALF_1) was caught by none: a later `b4` rewrites the word |
+

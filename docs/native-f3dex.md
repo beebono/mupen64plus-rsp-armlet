@@ -48,7 +48,7 @@ subtracts and 32-bit subtracts with only the integer half saturating; 32-bit min
   until A parses across lists). The wrap decision is made per chunk exactly as the microcode does. F3DLX's lagging DPC_END (publishes before and after commands, once per triangle) is reproduced as the value the
   microcode would have written last;
 * G_LOAD_UCODE: a re-initialisation, or the text of another F3DEX 1.x build, is followed (section 3, "G_LOAD_UCODE");
-* declines (the JIT then runs the whole task): G_LOAD_UCODE of a text that is no F3DEX 1.x build (SpaceStation Silicon Valley and Pokemon Puzzle League load S2DEX 1.x), undefined opcodes, a `G_MODIFYVTX` with a slot offset past the 32 slots or odd or a field past the 0x28-byte record (mutation 471), a `G_BRANCH_Z` with a slot offset past the 32 slots or odd (472), light state outside what the functions model, F3DLX with `G_CLIPPING` off and
+* declines (the JIT then runs the whole task): G_LOAD_UCODE of a text that is neither a registered build of this front-end (F3DEX 1.x, S2DEX 1.x: section 8) nor the Sprite2D text SpaceStation Silicon Valley loads (below), undefined opcodes, a `G_MODIFYVTX` with a slot offset past the 32 slots or odd or a field past the 0x28-byte record (mutation 471), a `G_BRANCH_Z` with a slot offset past the 32 slots or odd (472), light state outside what the functions model, F3DLX with `G_CLIPPING` off and
   G_CULLDL (the flags are junk there), a vertex or display-list address outside the supported range, more than 30000 commands.
 
 Builds (ids as gfx_ucode.c logs them) and the games they were run with:
@@ -122,7 +122,17 @@ at IMEM 0x80 with the DMA wrapping, so text bytes 0xf80 .. 0xfff lie at IMEM 0 .
 **Tasks that decline at a load** (S2DEX 1.x, an unregistered text, a tail that differs) are remembered as in the F3DEX2 front-end (`load_known` / `load_note`: text and data pointers of the task, tasks run / tasks that declined,
 more than half: the next ones decline at the start, every 64th runs; mutation 466). Without the rule a task that declines at its load has done its native work for nothing; with it the non-loading tasks of a mostly loading pair are skipped as well (SpaceStation: 1093 instead of 1384 native tasks). The total RSP time with and without the rule was measured on the desktop and the rg35xxsp and is equal within the noise (docs/testing.md, "F3DEX 1.x G_LOAD_UCODE"), so the rule stays; `F3DEX_NO_LOADMEM=1` switches it off (a measurement aid).
 
-**Next step, F3DEX 1.x -> S2DEX 1.x (not implemented).** SpaceStation Silicon Valley (57 of 60 captured tasks) and Pokemon Puzzle League load the S2DEX 1.x text (`af0007ff`, 4096 bytes, key 5c420d85..., data 2048 bytes) in the
+**F3DEX 1.x -> Sprite2D 2.0H (2026-11-29).** The text SpaceStation Silicon Valley loads (`af0007ff 8014e320`, load key `5c420d8538019b3e`; 124 of 177 captured tasks) is not S2DEX 1.x, as the note below assumed, but Nintendo's
+Sprite2D 2.0H in its FIFO build: 0xed0 bytes that equal Wipeout 64's text but for the order of two words at the loop head (docs/ucode-sprite2d.md), followed by the game's F3DEX 1.23 text, and the data image is Wipeout 64's byte for
+byte. The game draws its 3D with F3DEX 1.23, loads Sprite2D for the 2D that follows, and the task ends there (Sprite2D has no G_LOAD_UCODE). `load_ucode` looks such a text up after its own builds (`loaded_spr`: a build of the F3D
+front-end with `spr`, the FIFO transport and this load key; record `l_spr_ss` in `f3d.c`), demands the whole data image, puts the staged output out and sets the registers as for any load, binds the task to the Sprite2D record and hands
+the interpreter to the F3D front-end (`f3d_run_loaded`): it runs the host's handler and Sprite2D's initialisation to its command loop, as at the start of a task, and the F3D loop finishes the task. The tail guard does not apply:
+the code that ran after the load in a traced task lies in IMEM 0x080 .. 0xf40, inside the 0xf18 bytes the load copies, so nothing of the host's text left in IMEM is run. Dead at the end of such a task is 0x9a0 .. 0xfc0: Sprite2D's
+own range and what the lean F3DEX path does not keep above the data image. The European ROM's 2D list repeats the pair `b4` / `af` while Sprite2D runs: there the class-2 dispatch of 0xaf reads the cell before the table (a cell of the class-0 table) and finds the no-op, so the
+loaded build takes 0xaf as one when that cell holds it (`make_kinds`; without it 360 of 3904 tasks declined). Mutations 460 (the list position passed on), 779 (the staged output not put out before the hand-over), 780 (the repeated
+0xaf as another command) and 462; results in docs/testing.md.
+
+**Earlier note, F3DEX 1.x -> S2DEX 1.x (done since for Pokemon Puzzle League and Yoshi's Story, section 8; SpaceStation's text is the Sprite2D above).** SpaceStation Silicon Valley (57 of 60 captured tasks) and Pokemon Puzzle League load the S2DEX 1.x text (`af0007ff`, 4096 bytes, key 5c420d85..., data 2048 bytes) in the
 middle of a task and go on in it; they decline at the load (what follows the load in the list was not examined here). What it would need:
 1. **A model of S2DEX 1.x**, which is not in this tree (the S2DEX work is 2.x: `ucode-s2dex2.md`). The data image the games load has the same skeleton as the F3DEX 1.x data (class table at 0xb8, handler table at 0xc0, state
    words at 0x10c ..), so the loop, the window refill, the DMA of class-0 operands and the end of the task may be shared, but the handlers (object rectangles, backgrounds, the object matrix and texture loads, `G_RDPHALF`
