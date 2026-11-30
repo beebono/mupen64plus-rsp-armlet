@@ -52,8 +52,9 @@ struct indy {
     uint32_t w0, w1;
     unsigned long fallbacks[256];
     struct indy_vx *vx;                 /* the lanes of the vector unit the microcode carries between triangles (section 8) */
-    int plain;                          /* HLE_INDY_PLAIN (development): the triangles through the shared code that does not follow the carried lanes (fac5_tri_kernel); not the microcode's bits
-                                         * where a triangle reads them (bit 12), and nothing declines for a lane that is not known */
+    int plain;                          /* the default since 2026-11-29: the triangles through the shared code that does not follow the carried lanes (fac5_tri_kernel): not the microcode's bits where a
+                                         * triangle reads them (bit 12: texture fractions and w terms), and nothing declines for a lane that is not known. On the rgdsplus the tracked path cost more than
+                                         * the JIT and this one 22 % less (docs/testing.md). HLE_INDY_TRACKED=1 gives the tracked, bit-exact path (the gates and the verifier need it) */
     int terr;                           /* IMEM 0xaa0 .. 0xcf0 holds Battle for Naboo's terrain walk (overlay 18) in place of the text's triangle commands */
     int bridge;                         /* inside ovl_interp */
     int w2;                             /* the second overlay window (IMEM from DMEM[104], the command handlers from G_TRI's down) no longer holds the text's code: an overlay command put Battle for Naboo's
@@ -2119,7 +2120,7 @@ static int indy_task(struct hle_task *t, struct indy_vx *vxp)
     f.hybrid = getenv("HLE_INDY_HYBRID") != NULL;
     f.lockstep = getenv("HLE_INDY_LOCKSTEP") != NULL;
     f.ovl_dev = getenv("HLE_INDY_OVL") != NULL;
-    f.plain = getenv("HLE_INDY_PLAIN") != NULL;
+    f.plain = getenv("HLE_INDY_TRACKED") == NULL;
     rc = run_loop(&f, &done);
     if (f.hybrid)
         for (i = 0; i < 256; i++)

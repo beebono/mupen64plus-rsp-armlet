@@ -203,7 +203,8 @@ records of the same 40 bytes (from 0x670), the sort tables at 0xaa .., the stagi
 
 `hle_fac5.h` holds what both can use, over a layout record: the chunk access, the list switch and call, the flush, the bridge that runs one command on the microcode's own code, and the triangle code in its plain form
 (`fac5_tri_kernel`: no carried lanes; a textured triangle with geometry mode bit 12 gets s and t unscaled with zero fractions and w = 1, where the microcode has leftover lanes: the integer parts of the coefficients agree,
-their fractions and the w terms do not). `hle_indy.c` still has its own copies of the loop functions; `HLE_INDY_PLAIN=1` (development) sends its triangles through the plain kernel and lifts the lane guards.
+their fractions and the w terms do not). `hle_indy.c` uses the list, call and flush functions, and since 2026-11-29 the plain kernel by default: on the rgdsplus the tracked triangles (section 8) cost more RSP time than the JIT and the plain ones 22 % less, with pictures the eye
+does not tell apart (docs/testing.md). `HLE_INDY_TRACKED=1` selects the tracked, bit-exact path again; the equivalence gates, `ARMLET_HLE_VERIFY` and the captures' replay need it for these two games.
 
 `hle_rogue.c`, behind `HLE_ROGUE_DEV` (without it every task declines): the loop, the RDP commands, the lists (call 0x06, branch 0x07, return 0xb8, next chunk 0xb5), the other modes (0xb3 / 0xbe with a mask word, 0xb9 / 0xba by
 field), the geometry mode, the texture state, the moveword (0xbc), the matrix (0x01: the load and, behind a model matrix, the product at 0x610), the colour table (0x02), the state vector (0x03) and the vertices (0x04:

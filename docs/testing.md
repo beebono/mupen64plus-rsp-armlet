@@ -1674,3 +1674,5 @@ So on the A55 the tracked Indiana Jones path costs more than the JIT in these fr
 front-end draws the reference's pictures but is 13 % dearer than the JIT there: `perf` has the interpreter (`hle_rsp_run`) as the plugin's first symbol; what still runs on it in these frames is the patches' overlay
 (command 0x05: its vertex generation and the back half of the transform) and the sprites.
 
+**From here on the plain triangles are the default for Indiana Jones and Battle for Naboo** (the measurement above); every exactness check of the two games in this file is the tracked path's and needs `HLE_INDY_TRACKED=1` now.
+With the default, 9000 frames on the desktop: Naboo 6 of 6 pictures identical to `ref`, state and audio identical, 8223 of 8447 tasks native; Indiana Jones 4 of 6 identical (2 differ as on the rgdsplus), 3810 of 5183 native (3622 with the tracked path). The captures: Indiana Jones 509 of 509 and 636 of 1024 native (305 and 225 differ from the JIT in the RDP stream), Naboo 478 of 500 (none in the RDP stream).
