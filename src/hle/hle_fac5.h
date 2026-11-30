@@ -12,7 +12,10 @@
 #define ARMLET_HLE_FAC5_H
 
 #include <stdint.h>
+#include <string.h>
 
+#include "f3d_dmem.h"
+#include "f3d_fx.h"
 #include "hle.h"
 
 struct fac5_layout {
@@ -138,6 +141,64 @@ static inline int fac5_interp(struct fac5 *g, unsigned skip)
     if (g->lean && hle_dm32(t, g->L->this_chunk) != g->buf_chunk)
         g->buf_chunk = hle_dm32(t, g->L->this_chunk);       /* (the code loaded another chunk itself: the buffer is that one's) */
     return rc == HLE_STOP ? HLE_OK : rc == HLE_OK ? FAC5_ENDED : rc;
+}
+
+/* The triangle code both microcodes share (Indiana Jones' pc 0x1d8, Rogue Squadron's 0x828), without what it leaves in the vector registers: the three 40-byte vertex records at a[] are
+ * sorted through the tables at `sort` (four of 7 bytes: the offsets of the three records in the staging words at `stage`, and the parity), and the setup makes the RDP command. Returns
+ * F3D_TRI_OK with the command in cmd[0 .. *len) and the sorted order in ord[], or F3D_TRI_CULL / another result with nothing drawn. This is the plain form: a textured triangle with
+ * geometry mode bit 12 takes its texture rows from lanes earlier code left in the registers, which hle_indy.c follows (its section 8) and this does not: such a triangle comes out with the
+ * rows of the records instead, close but not the microcode's bits. */
+static inline int fac5_tri_kernel(struct hle_task *t, const unsigned a[3], uint32_t geom, unsigned persp, unsigned tile_byte, unsigned sort, unsigned stage, struct f3d_tri_in *ti,
+                                  struct f3d_vtx v[3], uint8_t *cmd, unsigned *len)
+{
+    unsigned code, k;
+    for (k = 0; k < 3; k++)
+        f3d_load_vtx(&v[k], t->dmem, a[k]);
+    memset(ti, 0, sizeof(*ti));
+    for (k = 0; k < 3; k++)
+        ti->v[k] = &v[k];
+    ti->geom = geom;
+    ti->persp = (uint16_t)persp;
+    ti->tile_byte = (uint8_t)tile_byte;
+    ti->reject_mask = 0x7070;
+    ti->clip_mask = 0x4343;
+    ti->variant = F3D_TRIV_INDY;
+    ti->sort_given = 1;
+    code = (unsigned)(v[2].sy < v[1].sy) << 2 | (unsigned)(v[1].sy < v[0].sy) << 1 | (unsigned)(v[0].sy < v[2].sy);
+    ti->ord[2] = hle_dm8(t, sort + code) >> 1;
+    ti->ord[1] = hle_dm8(t, sort + 7 + code) >> 1;
+    ti->ord[0] = hle_dm8(t, sort + 14 + code) >> 1;
+    ti->par = hle_dm8(t, sort + 21 + code) != 0;
+    for (k = 0; k < 3; k++)
+        if (ti->ord[k] > 2 || (hle_dm8(t, sort + 7 * (2 - k) + code) & 1)) {
+            hle_decline(t, "the sort table is not what it was");
+            return -1;
+        }
+    hle_st16(t, stage, (uint16_t)a[0]);
+    hle_st16(t, stage + 2, (uint16_t)a[1]);
+    hle_st16(t, stage + 4, (uint16_t)a[2]);
+    if ((geom & 0x1002) == 0x1002) {                    /* bit 12: s and t unscaled; their fractions and w are the leftover lanes: taken as 0 and 1 here */
+        static int32_t raw[9];
+        for (k = 0; k < 3; k++) {
+            unsigned r = a[ti->ord[k]];
+            raw[3 * k] = (int32_t)((uint32_t)hle_dm16(t, r + 20) << 16);
+            raw[3 * k + 1] = (int32_t)((uint32_t)hle_dm16(t, r + 22) << 16);
+            raw[3 * k + 2] = 0x00010000;
+        }
+        ti->tex_raw = raw;
+        ti->tex_wm = 0;
+    }
+    return f3d_tri_setup_noclip(ti, cmd, len);
+}
+
+/* the command's bytes to the output buffer at s0 */
+static inline void fac5_emit(struct fac5 *g, const uint8_t *cmd, unsigned len)
+{
+    uint32_t s0 = g->c->r[FAC5_S0];
+    unsigned k;
+    for (k = 0; k < len; k += 4)
+        hle_st32(g->t, s0 + k, (uint32_t)cmd[k] << 24 | (uint32_t)cmd[k + 1] << 16 | (uint32_t)cmd[k + 2] << 8 | cmd[k + 3]);
+    g->c->r[FAC5_S0] = s0 + len;
 }
 
 #endif

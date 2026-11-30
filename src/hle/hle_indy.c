@@ -21,6 +21,7 @@
 #include "hle.h"
 #include "hle_fx.h"
 #include "hle_internal.h"
+#include "hle_fac5.h"
 
 #ifdef ARMLET_NATIVE
 
@@ -50,6 +51,8 @@ struct indy {
     uint32_t w0, w1;
     unsigned long fallbacks[256];
     struct indy_vx *vx;                 /* the lanes of the vector unit the microcode carries between triangles (section 8) */
+    int plain;                          /* HLE_INDY_PLAIN (development): the triangles through the shared code that does not follow the carried lanes (fac5_tri_kernel); not the microcode's bits
+                                         * where a triangle reads them (bit 12), and nothing declines for a lane that is not known */
     int terr;                           /* IMEM 0xaa0 .. 0xcf0 holds Battle for Naboo's terrain walk (overlay 18) in place of the text's triangle commands */
     int bridge;                         /* inside ovl_interp */
     int w2;                             /* the second overlay window (IMEM from DMEM[104], the command handlers from G_TRI's down) no longer holds the text's code: an overlay command put Battle for Naboo's
@@ -1192,7 +1195,7 @@ static int cmd_ovl(struct indy *f)
     int rc;
     if (n != 24)
         return -1;
-    if (!(ok0 & IVX_V2) || !ivx_vtx24[fog] || MUT(775, 0, 1))
+    if ((!f->plain && !(ok0 & IVX_V2)) || !ivx_vtx24[fog] || MUT(775, 0, 1))
         return hle_decline(t, "the transform by the second matrix behind code whose leftovers are not followed");
     REG(f, R_A1) = n;
     if ((rc = overlay(f, n)) != HLE_OK)
@@ -1404,6 +1407,36 @@ static int vtx_ok(unsigned a) { return (a >= VMIN && a + 40 <= VMAX && !((a - VM
 static int tri_clip(struct indy *f, unsigned t3, unsigned t4, unsigned t5, unsigned ra);
 
 /* pc 0x1d8 on: the drawing of the triangle of the vertex records a[0..2] (command order) */
+static int tri_draw_plain(struct indy *f, const unsigned a[3])
+{
+    struct hle_task *t = f->t;
+    struct f3d_vtx v[3];
+    struct f3d_tri_in ti;
+    uint8_t cmd[0xc0];
+    unsigned len = 0, k, s0;
+    int rc;
+    f->vx->ok = 0;
+    f->vx_events++;
+    rc = fac5_tri_kernel(t, a, REG(f, R_S5), hle_dm16(t, 0x14e), hle_dm8(t, 0x14a), 0x9a, STAGE, &ti, v, cmd, &len);
+    if (rc < 0)
+        return HLE_DECLINE;
+    if (rc == F3D_TRI_CULL)
+        return HLE_OK;
+    REG(f, R_T3) = a[ti.ord[0]];
+    if (rc != F3D_TRI_OK) {
+        hle_st8(t, SKIP, 0);
+        return HLE_OK;
+    }
+    if ((rc = call_deferred(f, PCX(0x2ac))) != HLE_OK)
+        return rc;
+    hle_st8(t, SKIP, 0);
+    s0 = REG(f, R_S0);
+    for (k = 0; k < len; k += 4)
+        hle_st32(t, s0 + k, (uint32_t)cmd[k] << 24 | (uint32_t)cmd[k + 1] << 16 | (uint32_t)cmd[k + 2] << 8 | cmd[k + 3]);
+    REG(f, R_S0) = s0 + len;
+    return HLE_OK;
+}
+
 static int tri_draw(struct indy *f, const unsigned a[3], unsigned ra)
 {
     struct hle_task *t = f->t;
@@ -1415,6 +1448,8 @@ static int tri_draw(struct indy *f, const unsigned a[3], unsigned ra)
     REG(f, R_S8) = ra;
     if (!f->vx->first)
         f->vx->first = 2;
+    if (f->plain)
+        return tri_draw_plain(f, a);
     {   /* development: HLE_INDY_VXLOG=1 prints X at every triangle that reaches pc 0x1d8, to compare with the interpreter's registers there (HLE_RSP_VDUMP=1d8; tools/indy/vxcheck.py) */
         static int lg = -1;
         if (lg < 0) lg = getenv("HLE_INDY_VXLOG") != NULL;
@@ -1629,7 +1664,7 @@ static int cmd_tri(struct indy *f, unsigned off, int quad)
     if (quad && !(f->w0 & 512)) {                       /* (the fourth vertex's texture word is the SLV of v0's last two lanes: what an earlier command left there) */
         if (!(f->vx->ok & IVX_V0) && getenv("HLE_INDY_VX"))
             fprintf(stderr, "VX quad without v0 (ok %02x)\n", f->vx->ok);
-        if (!(f->vx->ok & IVX_V0) || MUT(765, 0, 1))
+        if ((!(f->vx->ok & IVX_V0) && !f->plain) || MUT(765, 0, 1))      /* (plain: whatever the lanes hold; an untextured quad does not show them) */
             return -1;
         f->v0_hi = (uint32_t)f->vx->v[0][6] << 16 | f->vx->v[0][7];
     }
@@ -1822,7 +1857,7 @@ static int ovl_interp(struct indy *f)
         return hle_decline(t, "an overlay on its own code without the register file");
     /* Indiana Jones: a guard no capture needs (without it the same tasks came out equal). Battle for Naboo's terrain leaves lanes unknown behind most triangles and its overlays read none of them
      * before writing it in any captured task: there the file's lanes stay as they are for the groups that are not known */
-    if (!g_sh && (x->ok & IVX_REGS_ALL) != IVX_REGS_ALL)
+    if (!g_sh && !f->plain && (x->ok & IVX_REGS_ALL) != IVX_REGS_ALL)
         return hle_decline(t, "an overlay on its own code behind code whose leftovers are not followed");
     for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
         if (x->ok & ivx_lane_group[i])
@@ -2115,6 +2150,7 @@ static int indy_task(struct hle_task *t, struct indy_vx *vxp)
     f.hybrid = getenv("HLE_INDY_HYBRID") != NULL;
     f.lockstep = getenv("HLE_INDY_LOCKSTEP") != NULL;
     f.ovl_dev = getenv("HLE_INDY_OVL") != NULL;
+    f.plain = getenv("HLE_INDY_PLAIN") != NULL;
     rc = run_loop(&f, &done);
     if (f.hybrid)
         for (i = 0; i < 256; i++)

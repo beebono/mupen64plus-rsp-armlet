@@ -1641,3 +1641,14 @@ rows above with 329 / 473 captures are the state before it.
 | mutations 790, 795, 796 (the three take-overs off) | none, by construction: the interpreter does the same |
 | not checked by any capture | the triangle kind 32 of the walk (alphas of 0xb03 all zero); the guards |
 
+## Rogue Squadron, development state (2026-11-29, `HLE_ROGUE_DEV=1`)
+
+Not bit-exact by design from the triangle commands on (docs/ucode-indy.md, last section); 191 captures of 9000 frames (every 17th task).
+
+| check | result |
+|---|---|
+| the loop in C, all geometry on the microcode's own code | 191 native == JIT; 68.6 ms against 37.1 ms on the JIT (39 sampled tasks) |
+| with the triangle commands in C | 172 equal; 19 differ, 9 of them in the RDP stream (texture coefficient fractions and w terms of bit-12 triangles: 84 commands of one sampled task, integer parts equal), the others in the texture word of an untextured quad's fourth vertex (register leftovers); 33.8 ms against 32.8 ms (35 sampled tasks; the 7 heaviest 20.3 against 13.4) |
+| 9000 frames, `ref` against `armlet-hle` with `HLE_ROGUE_DEV=1` | the RSP hash stream differs (expected), state and audio identical, 6 of 6 pictures identical; 3391 of 3392 graphics tasks native, none declined |
+| `HLE_INDY_PLAIN=1` on the Indiana Jones and Naboo captures | Indiana Jones: 509 of 509 native (18 decline without it), 305 differ in the RDP stream; later scene 636 of 1024 native, 225 differ; Naboo 478 of 500, 12 differ in DMEM only. Without the switch all three sets are as before (all equal) |
+

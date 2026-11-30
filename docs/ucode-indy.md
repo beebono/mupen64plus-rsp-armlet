@@ -194,3 +194,20 @@ and the vertex generation of overlays 15, 9 and 12, and the particles' overlay 3
 keeps that guard. `HLE_INDY_NOTERRAIN=1` leaves a terrain task to the JIT (a measurement aid). Mutations 790 / 795 / 796 switch the three take-overs off, 791, 792 and 794 are in the hook, the list's end and
 command 0xbe. Open: the vertex generation and the particles natively (a translation of their code is not something the tree can hold), overlay 33's other lights; results in docs/testing.md.
 
+## 11. The shared layer and Rogue Squadron (under construction, 2026-11-29)
+
+Rogue Squadron's microcode (`bfbf54965f2e9bc4`; the text at IMEM 0x80, loop head 0x090) is the older sibling of this one. An aligned disassembly shares the triangle code (pc 0x1ec .. 0x748 here, 0x840 .. 0xdac there, without
+the call of the deferred list) and the skeleton of the loop: s1 the command pointer in a buffer of one list chunk (0x170 .. 0x278; a chunk load reads 272 bytes), s0 the output pointer (buffer 0xd60, flushed after every
+command), s2 the pointer block (FIFO start, end, write pointer; + 48 the next chunk, + 92 this one, + 52 the geometry mode, + 82 the list depth, stack at 0x650), handler tables at DMEM 214 (class 0) and 100, vertex
+records of the same 40 bytes (from 0x670), the sort tables at 0xaa .., the staging words at 0x280.
+
+`hle_fac5.h` holds what both can use, over a layout record: the chunk access, the list switch and call, the flush, the bridge that runs one command on the microcode's own code, and the triangle code in its plain form
+(`fac5_tri_kernel`: no carried lanes; a textured triangle with geometry mode bit 12 gets s and t unscaled with zero fractions and w = 1, where the microcode has leftover lanes: the integer parts of the coefficients agree,
+their fractions and the w terms do not). `hle_indy.c` still has its own copies of the loop functions; `HLE_INDY_PLAIN=1` (development) sends its triangles through the plain kernel and lifts the lane guards.
+
+`hle_rogue.c`, behind `HLE_ROGUE_DEV` (without it every task declines): the loop, the RDP commands, the lists (call 0x06, branch 0x07, return 0xb8, next chunk 0xb5), the other modes (0xb3 / 0xbe with a mask word, 0xb9 / 0xba by
+field), the geometry mode and the texture state in C; the triangle commands 0xbf / 0xb4 in C unless a triangle needs the clipper (then the whole command runs on the microcode's code); matrices, vertices, patches and sprites
+on the microcode's code. Three things the exactness of the rest needed: the loop polls SP_STATUS through the JIT's own counters for every command (its idle-poll tracker took a sub-list called again and again for a
+wait loop when only the bridged commands polled), the return-address registers are left as the loop's code leaves them (a bridged command saves and uses them), and the DMA registers end as the microcode's last DMA.
+State (docs/testing.md): the pictures of a 9000-frame run are those of the reference; the cost is about the JIT's, with the heavy tasks dearer, until the vertex commands are C.
+
