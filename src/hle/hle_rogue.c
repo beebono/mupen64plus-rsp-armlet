@@ -22,13 +22,13 @@
 
 /* pcs of the handlers, as the tables at DMEM 214 (class 0) and 100 (classes 1 and 2) hold them */
 enum { H_NOP = 0x0d8, H_NEXT = 0x0e0, H_DL = 0x2a0, H_BRANCH = 0x2b8, H_END = 0x2c4, H_MASK_H = 0x2e4, H_MASK_L = 0x2ec, H_OTHER_H = 0x2fc, H_OTHER_L = 0x304,
-       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_VTX = 0x5b4, H_PATCH = 0x5ac, H_MTX = 0x504, H_COLS = 0x4f0, H_VEC = 0x4d4, MTX_MV = 0x5d0, MTX_P = 0x590, POS = 0x280, MTX = 0x610, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
+       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_VTX = 0x5b4, H_PATCH = 0x5ac, H_SPRITE = 0x5a4, H_MTX = 0x504, H_COLS = 0x4f0, H_VEC = 0x4d4, MTX_MV = 0x5d0, MTX_P = 0x590, POS = 0x280, MTX = 0x610, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
 static const struct fac5_layout l_lay = { .head = 0x090, .cmd_lo = 0x170, .cmd_hi = 0x278, .chunk_len = 271, .out_lo = 0xd60, .stack = 0x650 };
 
 struct rogue {
     struct fac5 g;
     struct fac5_layout lay;             /* (l_lay with the addresses that hang on the pointer block) */
-    int trace, notri, novtx, nopatch;
+    int trace, notri, novtx, nopatch, nosprite;
     unsigned ncmd;
 };
 #define REG(f, n) ((f)->g.c->r[n])
@@ -627,6 +627,165 @@ static int rogue_patch(struct rogue *f, unsigned s1)
     return HLE_OK;
 }
 
+/* ---- the sprite (0xbd, overlay 44; 24 bytes) ---------------------------------------------------------------------------------------------------------------------------------- */
+/* A textured rectangle centred on a vertex record's screen position: G_SETPRIMDEPTH with the record's z (>> 11), G_SETPRIMCOLOR with w1, with fog a G_SETFOGCOLOR of the third word with
+ * the record's fog byte, then the rectangle (flipped with w0 bit 0), its half size the fourth word's two halves x the viewport scale x the projection's diagonal over w, its texture
+ * steps the fifth word's halves over that size, mirrored with bits 1 / 2. Read from the overlay, multiply by multiply (armN64's f5Sprite gave the meaning). A record with a clip flag
+ * draws nothing. */
+static int rogue_sprite(struct rogue *f, uint32_t w0, uint32_t w1, unsigned s1)
+{
+    struct hle_task *t = f->g.t;
+    const struct fac5_layout *L = f->g.L;
+    uint32_t pb = f->g.pb, s0 = REG(f, FAC5_S0), p2, p3, p4;
+    unsigned off = s1 - L->cmd_lo, rec = VREC + ((w0 >> 5) & 0x7f8), flip = w0 & 1;
+    int32_t sx, sy, xh, yh, xl, yl;
+    if (s1 + 24 > L->cmd_hi)
+        return -1;
+    REG(f, FAC5_S1) = s1 + 24;
+    if (hle_dm16(t, rec + 36) & 0x4343)
+        return HLE_OK;
+    p2 = fac5_chunk_word(&f->g, off + 8);
+    p3 = fac5_chunk_word(&f->g, off + 12);
+    p4 = fac5_chunk_word(&f->g, off + 16);
+    hle_st32(t, s0, 0x2e000000u);
+    hle_st16(t, s0 + 4, (uint16_t)((int32_t)hle_dm32(t, rec + 28) >> 11));
+    hle_st16(t, s0 + 6, 0);
+    hle_st32(t, s0 + 8, 0x3a000000u);
+    hle_st32(t, s0 + 12, w1);
+    s0 += 16;
+    if (hle_dm16(t, pb + 52) & 1) {
+        hle_st32(t, s0, 0x38000000u);
+        hle_st32(t, s0 + 4, (p2 & 0xffffff00u) | hle_dm8(t, rec + 19));
+        s0 += 8;
+    }
+    REG(f, FAC5_S0) = s0;
+    {   /* the overlay's arithmetic, lane by lane (two lanes: x and y), on a 48-bit accumulator as the vector unit's multiplies use it */
+        uint16_t (*vr)[8], (*fl)[16];
+        int32_t v8[2], v11[2], v12[2], v4[2], o[2], lo, hi;
+        uint16_t c31, vs14[2], p15[2], p16[2], rwi = hle_dm16(t, rec + 32), rwf = hle_dm16(t, rec + 34), persp = hle_dm16(t, pb + 62);
+        int32_t t3, t4, t5 = 0, t6 = 0, g0, g1;
+        unsigned k;
+        if (!hle_vview(t, &vr, &fl)) {
+            REG(f, FAC5_S1) = s1;
+            REG(f, FAC5_S0) = REG(f, FAC5_S0) - (hle_dm16(t, pb + 52) & 1 ? 24 : 16);
+            return -1;
+        }
+        c31 = vr[31][5];
+#define SX(v) ((int64_t)(int16_t)(v))
+#define UX(v) ((int64_t)(uint16_t)(v))
+#define CL(a) ((int32_t)((a) > 32767 ? 32767 : (a) < -32768 ? -32768 : (a)))
+#define ACCLO(a) ((int32_t)(((a) >> 16) > 32767 ? 0xffff : ((a) >> 16) < -32768 ? 0 : (uint16_t)(a)))
+        p15[0] = hle_dm16(t, MTX_P);
+        p15[1] = hle_dm16(t, MTX_P + 10);
+        p16[0] = hle_dm16(t, MTX_P + 32);
+        p16[1] = hle_dm16(t, MTX_P + 42);
+        for (k = 0; k < 2; k++) {
+            int32_t in = (int16_t)(p3 >> (k ? 0 : 16));
+            vs14[k] = (uint16_t)((SX(hle_dm16(t, pb + 32 + 2 * k)) * UX(c31)) >> 16);
+            v8[k] = in;
+        }
+        if (flip) {
+            int32_t x = v8[0];
+            v8[0] = v8[1], v8[1] = x;
+        }
+        for (k = 0; k < 2; k++) {
+            int64_t a;
+            int32_t r8, r9;
+            a = SX(v8[k]) * UX(rwf);                    /* VMUDM v9 = v8 x v3[0] */
+            r9 = (int32_t)((a >> 16) & 0xffff);
+            a += (SX(v8[k]) * SX(rwi)) << 16;           /* VMADH v8 = v8 x v2[0] */
+            r8 = CL(a >> 16);
+            a = (UX(r9) * UX(persp)) >> 16;             /* VMUDL v9 = v9 x v10[0] */
+            a += SX(r8) * UX(persp);                    /* VMADM v8 */
+            r8 = CL(a >> 16);
+            r9 = ACCLO(a);                              /* VMADN v9 (x 0) */
+            a = UX(r9) * SX(vs14[k]);                   /* VMUDN v9 = v9 x v14 */
+            r9 = (int32_t)(a & 0xffff);
+            a += (SX(r8) * SX(vs14[k])) << 16;          /* VMADH v8 */
+            r8 = CL(a >> 16);
+            a = (UX(r9) * UX(p16[k])) >> 16;            /* VMUDL v9 = v9 x v16 */
+            a += SX(r8) * UX(p16[k]);                   /* VMADM v9 = v8 x v16 */
+            r9 = CL(a >> 16);
+            a += UX(r9) * SX(p15[k]);                   /* VMADN v9 = v9 x v15 (the value the line above left in v9) */
+            r9 = ACCLO(a);
+            a += (SX(r8) * SX(p15[k])) << 16;           /* VMADH v8 = v8 x v15 */
+            r8 = CL(a >> 16);
+            v8[k] = r8;
+        }
+        sx = (int16_t)hle_dm16(t, rec + 24);
+        sy = (int16_t)hle_dm16(t, rec + 26);
+        o[0] = (int16_t)(sx - v8[0]);                   /* v0 = v13 - v8, v1 = v13 + v8 (16-bit) */
+        o[1] = (int16_t)(sy - v8[1]);
+        xl = (int16_t)(sx + v8[0]);
+        yl = (int16_t)(sy + v8[1]);
+        v11[0] = (int16_t)(p4 >> 16);
+        v11[1] = (int16_t)p4;
+        v12[0] = hle_dm16(t, MTX + 32);                 /* (v12: what the vertex transform left there, the fractions of the matrix' first row) */
+        v12[1] = hle_dm16(t, MTX + 34);
+        if (flip) {
+            int32_t x = v8[0];
+            v8[0] = v8[1], v8[1] = x;
+        }
+        for (k = 0; k < 2; k++) {
+            uint32_t r = hle_rcp32((int32_t)(int16_t)v8[k]);
+            int64_t a;
+            int32_t r8 = (int16_t)(r >> 16), r9 = (uint16_t)r, n12;
+            a = (UX(r9) * 128) >> 16;                   /* VMUDL v9 = v9 x v3[2] (128) */
+            a += SX(r8) * 128;                          /* VMADM v8 */
+            r8 = CL(a >> 16);
+            r9 = ACCLO(a);                              /* VMADN v9 */
+            a = (UX(v12[k]) * UX(r9)) >> 16;            /* VMUDL v12 = v12 x v9 */
+            a += SX(v11[k]) * UX(r9);                   /* VMADM v12 = v11 x v9 */
+            n12 = CL(a >> 16);
+            a += UX(n12) * SX(r8);                      /* VMADN v12 = v12 x v8 */
+            a += (SX(v11[k]) * SX(r8)) << 16;           /* VMADH v11 = v11 x v8 */
+            v11[k] = CL(a >> 16);
+        }
+        t3 = v11[0];
+        t4 = v11[1];
+        if (w0 & 2)
+            t3 = -t3, t5 = (int32_t)(p4 >> 16);
+        if (w0 & 4)
+            t4 = -t4, t6 = (int32_t)(p4 & 0xffff);
+        g0 = -(t3 << 6);
+        g1 = -(t4 << 6);
+        v4[0] = o[0] < 0 ? o[0] : 0;                    /* VLT v4 = min(v0, 0); v0 = max(v0, 0); v1 = max(v1, 0) */
+        v4[1] = o[1] < 0 ? o[1] : 0;
+        xh = o[0] < 0 ? 0 : o[0];
+        yh = o[1] < 0 ? 0 : o[1];
+        if (xl < 0)
+            xl = 0;
+        if (yl < 0)
+            yl = 0;
+        if (flip) {
+            int32_t x = v4[0];
+            v4[0] = v4[1], v4[1] = x;
+        }
+        lo = (int32_t)(((int64_t)(uint16_t)g0 * v4[0] + (((int64_t)(int16_t)(g0 >> 16) * v4[0]) << 16)) >> 16);
+        hi = (int32_t)(((int64_t)(uint16_t)g1 * v4[1] + (((int64_t)(int16_t)(g1 >> 16) * v4[1]) << 16)) >> 16);
+        t5 += CL(lo) << 3;
+        t6 += CL(hi) << 3;
+        if (xl - xh <= 0 || yl - yh <= 0)
+            goto done;
+        hle_st32(t, s0, ((uint32_t)xl << 12) | (uint32_t)yl);
+        hle_st8(t, s0, (uint8_t)(0x24 | flip));
+        hle_st32(t, s0 + 4, ((uint32_t)xh << 12) | (uint32_t)yh);
+        hle_st16(t, s0 + 12, (uint16_t)t3);
+        hle_st16(t, s0 + 14, (uint16_t)t4);
+        hle_st8(t, s0 + 4, (uint8_t)(hle_dm8(t, pb + 58) & 7));
+        hle_st16(t, s0 + 8, (uint16_t)(t5 - 16));
+        hle_st16(t, s0 + 10, (uint16_t)(t6 - 16));
+        REG(f, FAC5_S0) = s0 + 16;
+#undef SX
+#undef UX
+#undef CL
+#undef ACCLO
+    }
+done:
+    REG(f, R_RA) = REG(f, R_S8) = RA_TAIL;
+    return fac5_flush(&f->g);
+}
+
 static int rogue_loop(struct rogue *f)
 {
     struct hle_task *t = f->g.t;
@@ -771,6 +930,15 @@ static int rogue_loop(struct rogue *f)
                 }
                 break;
             }
+            case H_SPRITE:
+                rc = f->nosprite ? -1 : rogue_sprite(f, w0, w1, s1);
+                if (rc == -1) {
+                    int r = rogue_interp(f);
+                    if (r)
+                        return r;
+                    continue;
+                }
+                break;
             case H_PATCH:
                 rc = f->nopatch ? -1 : rogue_patch(f, s1);
                 if (rc == -1) {
@@ -859,6 +1027,7 @@ static int rogue_run(struct hle_task *t, const struct hle_ucode *u)
     f.trace = getenv("HLE_ROGUE_TRACE") != NULL;
     f.novtx = getenv("HLE_ROGUE_NOVTX") != NULL;
     f.nopatch = getenv("HLE_ROGUE_NOPATCH") != NULL;
+    f.nosprite = getenv("HLE_ROGUE_NOSPRITE") != NULL;
     f.notri = getenv("HLE_ROGUE_NOTRI") != NULL;      /* (development: the triangle commands on the microcode's own code) */
     rc = rogue_loop(&f);
     if (rc == FAC5_ENDED)

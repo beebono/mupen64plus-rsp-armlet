@@ -1695,3 +1695,11 @@ triangles by the integer screen z of its second and third corners. With both ord
 outside the grid (armN64's `{ 7, 9, 8 }`; the edge's middle is `{ 7, 9, 6 }`). Now: the sampled task's 732 triangles are the microcode's bytes in its order; of the 191 captures 10 differ in the RDP stream (the bit-12
 triangles' fractions, as before the patches); 9000 frames on the desktop give 6 of 6 pictures identical to `ref` with 3391 of 3392 tasks native; `--bench 5` on 28 tasks 7.3 ms against 19.7 ms on the JIT.
 
+**Rogue Squadron's sprites in C (2026-11-30, `rogue_sprite`).** The overlay's arithmetic multiply by multiply on a 48-bit accumulator. A sprite-heavy captured task against the same task with the sprites on the microcode's
+code (`HLE_ROGUE_NOSPRITE=1`): 68 rectangles, 63 byte-identical, 5 with one texture step off by one unit, no other command differs. The 191 captures: none declined, 10 differ in the RDP stream as before. Desktop,
+9000 frames: 6 of 6 pictures identical to `ref`, 3391 of 3392 tasks native; `--bench 5` on 26 tasks 7.3 ms against 19.5 ms on the JIT, none slower. rgdsplus, 3000 frames: RSP time 9850 ms against 11817 ms on the JIT
+(16.6 % less; 1279 native tasks, 6.7 ms each); 5 of 6 pictures identical, and in a second run with pictures every 183 frames the one that differs (explosion sprites, 1133 pixels) is identical with `HLE_ROGUE_NOSPRITE=1`:
+the texture steps that are one unit off, not visible at normal scale.
+
+Still to do before Rogue Squadron's record stops declining by default: a hand-guided run into a mission (terrain in play, the clipper under load); the automated runs reach the title, the intro and the hangar.
+
