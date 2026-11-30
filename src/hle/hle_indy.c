@@ -50,6 +50,10 @@ struct indy {
     uint32_t w0, w1;
     unsigned long fallbacks[256];
     struct indy_vx *vx;                 /* the lanes of the vector unit the microcode carries between triangles (section 8) */
+    int terr;                           /* IMEM 0xaa0 .. 0xcf0 holds Battle for Naboo's terrain walk (overlay 18) in place of the text's triangle commands */
+    int bridge;                         /* inside ovl_interp */
+    int w2;                             /* the second overlay window (IMEM from DMEM[104], the command handlers from G_TRI's down) no longer holds the text's code: an overlay command put Battle for Naboo's
+                                         * terrain there, and every command whose handler lies in it runs on that code (ovl_interp) */
     unsigned vx_events;                 /* counts what touches them (a deferred list inside a triangle must not) */
 };
 
@@ -59,7 +63,7 @@ struct indy {
  * A vertex load makes V78, V13 and VCO known (from its last pair and the matrix) and V26 unknown; a drawn triangle computes X from X (the generated functions, with the groups
  * each result needs); everything else that runs vector code makes X unknown. A bit-12 triangle whose lanes are not known declines the task. */
 enum { IVX_V78 = 1, IVX_V13 = 2, IVX_V26 = 4, IVX_MEM = 8, IVX_VCO = 16, IVX_V0 = 32, IVX_SCR = 64, IVX_NGROUP = 7, IVX_ALL = 127 };
-enum { IVX_V2 = 128 };                  /* v2, lanes 4 .. 6: the second vertex of the pair behind a vertex load's last, which the transform by the second matrix (overlay 24) takes for its own second
+enum { IVX_V2 = 128, IVX_REGS_ALL = IVX_V78 | IVX_V13 | IVX_V26 | IVX_VCO | IVX_V0 | IVX_SCR };                  /* v2, lanes 4 .. 6: the second vertex of the pair behind a vertex load's last, which the transform by the second matrix (overlay 24) takes for its own second
                                            vertex. Not one of the generated groups: known behind a vertex load and that transform only, never across tasks */
 struct indy_vx {
     uint16_t v[32][8];
@@ -188,8 +192,14 @@ enum { K_FALLBACK = 0, K_NOP, K_POLL, K_RDP, K_REFILL, K_GCLR, K_GSET, K_TEXTURE
 enum { RET_DEFERRED = 1000, MAX_SUB = 3, RA_TEXRECT = 0xbc };
 
 /* the table at DMEM 0xb6 (class 0) and, for the commands 0xa9 .. 0xdf of classes 1 and 2, the same entries from index op - 0xa9 */
+/* Battle for Naboo's text is this one with the call at 0x324 made through a pointer (DMEM 0x152, 0x17b4 by default: the routine it replaces): the code from 0x29c to 0xd5c is 4 bytes further on.
+ * g_sh is that shift for the task's text; PCX gives a pc of the Indiana Jones text as the task's text has it. */
+static unsigned g_sh;
+#define PCX(pc) ((unsigned)(pc) + (((unsigned)(pc) & 0xfff) >= 0x29c && ((unsigned)(pc) & 0xfff) < 0xd5c ? MUT(784, g_sh, 0u) : 0))
 static unsigned classify(unsigned pc)
 {
+    if (pc >= 0x2a0 && pc < 0xd60)
+        pc -= g_sh;
     switch (pc) {
     case 0x020: return K_POLL;
     case 0x060: return K_NOP;                           /* (the entries that lead straight back to the loop) */
@@ -275,8 +285,236 @@ static int run_loop(struct indy *f, int *done);
 
 /* pc 0x7b0 (called with ra = `ra`): the registers are saved in DMEM; a list set in DMEM[0x58c] runs first (it ends with an end-of-list whose w1 is not zero and that comes back here, pc 0x798),
  * the output buffer is flushed (pc 0xdc) */
+static int tri_setup(struct indy *f, unsigned t3, unsigned t4, unsigned t5, unsigned ra);
+static int vtx_ok(unsigned a);
+/* ---- Battle for Naboo's terrain (overlay 18, IMEM 0xaa0 .. 0xcf0; docs/ucode-indy.md) ----------------------------------------------------------------------------------------------- */
+/* The triangle code calls the routine at DMEM[0x152] where Indiana Jones' calls the deferred list's (pc 0x7b0). The terrain sets it to its own, pc 0xcc8: the kind of the triangle (the byte at
+ * 0x103, set by the walk) is ORed into the halfword at 0x100; without a deferred list the buffer is flushed and, unless both are zero, a sync and the 16 bytes at 0xe50 + kind (two RDP
+ * commands) are appended; with one the registers are saved and the list runs in the command loop until its command 0xde (pc 0xc24, naboo_sub_end) comes back here. */
+enum { NB_HOOK = 0x1cc8, NB_KIND = 0x103, NB_MODES = 0xe50, NB_WALK = 0xaa0, NB_BE = 0xb08, NB_END = 0xc24, NB_OVL18_LEN = 592, NB_XFORM = 0x840 };
+static int naboo_hook(struct indy *f, unsigned ra)
+{
+    struct hle_task *t = f->t;
+    uint32_t v0 = (uint32_t)(int32_t)(int16_t)(hle_dm8(t, 0x101) << 8 | hle_dm8(t, 0x102)), v1 = (uint32_t)(int32_t)(int8_t)hle_dm8(t, NB_KIND), s4 = hle_dm32(t, DEFERRED);
+    int rc, done = 0;
+    unsigned k;
+    v0 |= v1;
+    hle_st16(t, 0x100, (uint16_t)v0);
+    REG(f, R_S4) = s4;
+    hle_st16(t, 0x592, (uint16_t)ra);
+    if (!s4) {
+        if ((rc = flush(f)) != HLE_OK)
+            return rc;
+        REG(f, R_RA) = (uint32_t)(int32_t)(int16_t)hle_dm16(t, 0x592);
+        if (MUT(791, v1 != (v0 << 8), 0)) {
+            uint32_t s0 = REG(f, R_S0) + 24;
+            uint8_t b[16];
+            for (k = 0; k < 16; k++)
+                b[k] = (uint8_t)hle_dm8(t, (NB_MODES + v1 + k) & 0xfff);
+            if (s0 > 0xfc0)
+                return hle_decline(t, "the terrain's mode commands past the output buffer");
+            st32u(t, s0 - 24, 0xe7000000u);
+            for (k = 0; k < 16; k++)
+                hle_st8(t, s0 - 16 + k, b[k]);
+            REG(f, R_S0) = s0;
+        }
+        return HLE_OK;
+    }
+    hle_st16(t, 0x590, (uint16_t)REG(f, R_S8));
+    hle_st16(t, 0x594, (uint16_t)REG(f, R_T3));
+    if (f->sub >= MAX_SUB)
+        return hle_decline(t, "deferred lists nest too deep");
+    REG(f, R_RA) = 0x1010;
+    if ((rc = cmd_dl(f, s4)) != HLE_OK)
+        return rc;
+    f->sub++;
+    rc = run_loop(f, &done);
+    f->sub--;
+    if (rc != RET_DEFERRED)
+        return rc != HLE_OK ? rc : hle_decline(t, "the task ended inside a deferred list");
+    if ((REG(f, R_RA) & 0xfff) != (ra & 0xfff))
+        return hle_decline(t, "a deferred list returns to another place");
+    return HLE_OK;
+}
+
+/* pc 0xc24, the command that ends the terrain's deferred list: the list level is popped by hand, the other-mode command of the state (DMEM 0x120) and the command in front of this one become
+ * the 16 bytes at 0xe50, the buffer is flushed, the two variants of the other-mode word go to 0xe70 / 0xe60, the 16 bytes of the triangle's kind (the signed byte at 0x101) are appended, and
+ * the triangle code goes on (RET_DEFERRED) */
+static int naboo_sub_end(struct indy *f, unsigned s1)
+{
+    struct hle_task *t = f->t;
+    int depth = (int)hle_dm8(t, DEPTH) - 8, rc;
+    uint8_t v9[16];
+    uint32_t m, v0;
+    unsigned k;
+    if (!f->sub || depth < 0 || REG(f, R_S2) != PB)
+        return hle_decline(t, "the end of the terrain's list outside of one");
+    hle_st8(t, DEPTH, (uint8_t)depth);
+    for (k = 0; k < 8; k++) {
+        v9[k] = (uint8_t)hle_dm8(t, PB + 16 + k);
+        v9[8 + k] = (uint8_t)mc_dm8(f, s1 - 8 + k);    /* (s1: this command; the one before it) */
+    }
+    if ((rc = set_list(f, hle_dm32(t, STACK + depth))) != HLE_OK)
+        return rc;
+    for (k = 0; k < 16; k++)
+        hle_st8(t, NB_MODES + k, v9[k]);
+    REG(f, R_S1) = hle_dm32(t, STACK + depth + 4);
+    hle_st32(t, NEXT_CHUNK, chunk_word(f, 0));
+    if ((rc = flush(f)) != HLE_OK)
+        return rc;
+    m = hle_dm32(t, PB + 16) & 0xffcfffffu;
+    hle_st32(t, 0xe70, m);
+    hle_st32(t, 0xe60, MUT(792, m | 0x100000u, m));
+    v0 = (uint32_t)(int32_t)(int8_t)hle_dm8(t, 0x101);
+    if (v0) {
+        uint32_t s0 = REG(f, R_S0) + 16, a = s0 - 16, n = 16 - (a & 15);       /* (SQV: up to the next 16-byte boundary) */
+        if (s0 > 0xfc0)
+            return hle_decline(t, "the terrain's mode commands past the output buffer");
+        for (k = 0; k < n; k++)
+            hle_st8(t, a + k, (uint8_t)hle_dm8(t, (NB_MODES + v0 + k) & 0xfff));
+        REG(f, R_S0) = s0;
+    }
+    REG(f, R_RA) = hle_dm16(t, 0x592);
+    REG(f, R_S8) = hle_dm16(t, 0x590);
+    REG(f, R_T3) = hle_dm16(t, 0x594);
+    hle_st32(t, DEFERRED, 0);
+    return RET_DEFERRED;
+}
+
+/* The walk (pc 0xaa0; command 0xbe enters it at 0xb08 with one pair of triangles whose corners get texture coordinates first). Two 16-bit masks (0xdac, 0xdae) are shifted up in turn: bit 7
+ * clear skips the cell's pair, bit 15 set with bit 7 ends the command. A triangle: the three corner indices of the cell (halfwords at base + 18 / 20 / 22, base = DMEM[0xda2] + 0 or 8 and,
+ * for the first mask, - 16) plus the column byte 0xda1 index the table of vertex records at 0xd58; the colours come from 0xb78 + 2 index + the signed halfword at 0xdb8 and decide the
+ * triangle's kind (0x103); then the triangle code (pc 0x1a8). Scalar code throughout. */
+static int naboo_tri(struct indy *f, uint32_t t0, unsigned ra)
+{
+    struct hle_task *t = f->t;
+    int32_t a2 = (int16_t)hle_dm16(t, 0xda2), a3 = (int16_t)hle_dm16(t, 0xdb2), t2 = (int8_t)hle_dm8(t, 0xda1), gp;
+    uint32_t t9, k0, k1, t3, t4, t5, v0, v1, a0, sp;
+#define NB16(a) ((int32_t)(int16_t)(hle_dm8(t, (a) & 0xfff) << 8 | hle_dm8(t, ((a) + 1) & 0xfff)))
+    a2 = (int32_t)((uint32_t)a2 + t0 + (uint32_t)a3);
+    t9 = (uint32_t)(NB16((uint32_t)a2 + 18) + t2);
+    k0 = (uint32_t)(NB16((uint32_t)a2 + 20) + t2);
+    k1 = (uint32_t)(NB16((uint32_t)a2 + 22) + t2);
+    t3 = (uint32_t)NB16(0xd58 + t9);
+    t4 = (uint32_t)NB16(0xd58 + k0);
+    t5 = (uint32_t)NB16(0xd58 + k1);
+    if ((int32_t)t0 < 0)
+        return hle_decline(t, "naboo_tri called for the 0xbe entry");
+    gp = (int16_t)hle_dm16(t, 0xdb8);
+    t9 = (t9 << 1) + (uint32_t)gp;
+    k0 = (k0 << 1) + (uint32_t)gp;
+    k1 = (k1 << 1) + (uint32_t)gp;
+    v0 = ld32u(t, (0xb78 + t9) & 0xfff);
+    v1 = ld32u(t, (0xb78 + k0) & 0xfff);
+    a0 = ld32u(t, (0xb78 + k1) & 0xfff);
+    if (!vtx_ok(t3 & 0xffff) || !vtx_ok(t4 & 0xffff) || !vtx_ok(t5 & 0xffff) || (t3 | t4 | t5) >> 16)
+        return hle_decline(t, "a terrain corner outside the vertex records");
+    st32u(t, t3 + 16, v0);
+    st32u(t, t4 + 16, v1);
+    st32u(t, t5 + 16, a0);
+    if (!gp)
+        hle_st32(t, 0x100, 0);
+    else {
+        sp = (v0 & 255) + (v1 & 255) + (a0 & 255);
+        if (!sp)
+            hle_st8(t, NB_KIND, 0);
+        else if (gp >= 0)
+            hle_st8(t, NB_KIND, 16);
+        else if (sp != 765)
+            hle_st8(t, NB_KIND, 0);
+        else {
+            v0 = hle_dm8(t, (0xb03 + t9) & 0xfff);
+            v1 = hle_dm8(t, (0xb03 + k0) & 0xfff);
+            a0 = hle_dm8(t, (0xb03 + k1) & 0xfff);
+            hle_st8(t, t3 + 19, (uint8_t)v0);
+            if (!(v0 + v1 + a0))
+                hle_st8(t, NB_KIND, 32);            /* (no captured task has this kind: read from the code, not checked) */
+            else {
+                hle_st8(t, t4 + 19, (uint8_t)v1);
+                hle_st8(t, t5 + 19, (uint8_t)a0);
+                hle_st8(t, NB_KIND, 16);
+            }
+        }
+    }
+    REG(f, R_T3) = t3;
+    REG(f, R_T4) = t4;
+    REG(f, R_T5) = t5;
+    REG(f, R_RA) = ra;
+    return tri_setup(f, t3, t4, t5, ra);
+}
+
+/* from pc 0xac4 (pair = 1: the two triangles of a cell first, as command 0xbe enters) or pc 0xaa0 */
+static int naboo_walk(struct indy *f, int pair)
+{
+    struct hle_task *t = f->t;
+    uint32_t s6 = 0xfff0, n = 0;
+    int rc;
+    if (!pair)
+        hle_st16(t, 0xdb2, (uint16_t)s6);
+    for (;;) {
+        if (++n > 4096)
+            return hle_decline(t, "a terrain walk that does not end");
+        if (!pair) {
+            unsigned a = (0xdbc + s6) & 0xfff;
+            int32_t v1 = (int16_t)hle_dm16(t, a);
+            hle_st16(t, a, (uint16_t)(v1 << 1));
+            if ((v1 & 0x80) && v1 < 0)
+                return HLE_OK;
+            pair = (v1 & 0x80) != 0;
+        }
+        if (pair) {
+            if ((rc = naboo_tri(f, 0, 0xacc)) != HLE_OK || (rc = naboo_tri(f, 8, 0xad4)) != HLE_OK)
+                return rc;
+            pair = 0;
+        }
+        {
+            int32_t a3 = (int32_t)ld32u(t, 0xdb2);
+            s6 = 0xfff2;
+            hle_st16(t, 0xdb2, 0);
+            if (a3 < 0)
+                continue;
+        }
+        {
+            int32_t t2 = (int8_t)hle_dm8(t, 0xda1) + (int8_t)hle_dm8(t, 0xda5), s7 = (int8_t)hle_dm8(t, 0xdad) | (int8_t)hle_dm8(t, 0xdaf);
+            hle_st8(t, 0xda1, (uint8_t)t2);
+            if (!s7)
+                return HLE_OK;
+        }
+        s6 = 0xfff0;
+        hle_st16(t, 0xdb2, (uint16_t)s6);
+    }
+}
+
+/* command 0xbe (pc 0xb08): the low half of w0 becomes the colour offset (0xdb8), four corners of the cell get the texture coordinates of w1, and the walk goes on from the pair */
+static int naboo_be(struct indy *f)
+{
+    struct hle_task *t = f->t;
+    int32_t a2 = (int16_t)hle_dm16(t, 0xda2), a3, t2 = (int8_t)hle_dm8(t, 0xda1);
+    uint32_t t3, t4, t5, t7, s4 = f->w1;
+    hle_st16(t, 0xdb8, (uint16_t)f->w0);
+    a3 = (int16_t)hle_dm16(t, 0xdb2);
+    a2 = (int32_t)((uint32_t)a2 + 0x80000000u + (uint32_t)a3);
+    t3 = (uint32_t)NB16(0xd58 + (uint32_t)(NB16((uint32_t)a2 + 18) + t2)) & 0xffff;
+    t4 = (uint32_t)NB16(0xd58 + (uint32_t)(NB16((uint32_t)a2 + 20) + t2)) & 0xffff;
+    t5 = (uint32_t)NB16(0xd58 + (uint32_t)(NB16((uint32_t)a2 + 22) + t2)) & 0xffff;
+    t7 = (uint32_t)NB16(0xd58 + (uint32_t)(NB16((uint32_t)a2 + 28) + t2)) & 0xffff;
+    if (!vtx_ok(t3) || !vtx_ok(t4) || !vtx_ok(t5) || !vtx_ok(t7))
+        return hle_decline(t, "a terrain corner outside the vertex records");
+    st32u(t, t5 + 20, 0);
+    st32u(t, t7 + 20, s4);
+    st32u(t, t3 + 20, s4 & 0xffff);
+    st32u(t, t4 + 20, MUT(794, (s4 & 0xffff) ^ s4, s4));
+    return naboo_walk(f, 1);
+}
+#undef NB16
+
 static int call_deferred(struct indy *f, unsigned ra)
 {
+    if (g_sh && hle_dm16(f->t, 0x152) != 0x17b4) {
+        if (f->terr && hle_dm16(f->t, 0x152) == NB_HOOK)
+            return naboo_hook(f, ra);
+        return hle_decline(f->t, "the routine pointer at 0x152 is neither the default nor the terrain's");
+    }
     struct hle_task *t = f->t;
     uint32_t v0 = hle_dm32(t, DEFERRED);
     int rc, done = 0;
@@ -379,6 +617,9 @@ static const struct { unsigned n; uint64_t hash; } known_ovl[] = {
     { 33, 0x73c140b1a7f885edull },
     { 42, 0xab09363dcbc9fd3bull },
     { 45, 0x7f894a46f34e7835ull },
+    { 3, 0xbd39ddaa740ec2beull },                       /* (Battle for Naboo's: the same code, its jumps into the text 4 bytes further on) */
+    { 42, 0xafa99f715e80c27full },
+    { 45, 0x69d421b40f07c4d4ull },
 };
 
 static int overlay(struct indy *f, unsigned n)
@@ -422,8 +663,11 @@ static int overlay(struct indy *f, unsigned n)
         for (i = 0; i < sizeof(known_ovl) / sizeof(known_ovl[0]); i++)
             if (known_ovl[i].n == n && known_ovl[i].hash == hash_imem(t, imem, len + 1))
                 break;
-        if (i == sizeof(known_ovl) / sizeof(known_ovl[0]) && !f->ovl_dev)
+        if (i == sizeof(known_ovl) / sizeof(known_ovl[0]) && !f->ovl_dev) {
+            if (getenv("HLE_INDY_WHY"))
+                fprintf(stderr, "WHY overlay %u hash %016llx imem %03x len %u\n", n, (unsigned long long)hash_imem(t, imem, len + 1), imem, len + 1);
             return hle_decline(t, "an overlay image that was not seen");
+        }
     }
     return HLE_OK;
 }
@@ -459,7 +703,8 @@ static void indy_vctx(struct indy *f, struct f3d_vctx *c)
  * microcode takes them in pairs; an odd count transforms one more vertex (the next position in the buffer) of which it stores the fog value and keeps the clip flags in t3.
  * Per vertex: p = (x, y, z) + the offset vector (DMEM 0x128; 16-bit sums that wrap), the clip coordinates (x, y, z, 1) M with M the matrix at 0x5c0 (s15.16), the clip flags against W and K W, 1/W
  * normalised, the screen position, and with fog (geometry mode bit 16) the fog value in the alpha byte. These are f3d_vtx_xform's with the Rare offset moved before the multiplication and Indy's fog. */
-static int cmd_vertices(struct indy *f, unsigned n)
+/* from the positions at `src` to the records at `dst` (the command's: 0x170 and 0x600; Battle for Naboo's terrain enters the code behind those two constants with its own) */
+static int vertices_at(struct indy *f, unsigned n, unsigned src, unsigned dst)
 {
     struct hle_task *t = f->t;
     unsigned cnt = n ? n : 1, tot = MUT(180, (cnt + 1) & ~1u, cnt), i, k;
@@ -473,9 +718,9 @@ static int cmd_vertices(struct indy *f, unsigned n)
     indy_vctx(f, &c);
     c.geom = fog ? F3D_G_FOG : 0;
     for (i = 0; i < tot; i++) {
-        in[i].x = (int16_t)(hle_dm16(t, POS + 8 * i) + hle_dm16(t, VOFF));
-        in[i].y = (int16_t)(hle_dm16(t, POS + 8 * i + 2) + MUT(179, hle_dm16(t, VOFF + 2), 0));
-        in[i].z = (int16_t)(hle_dm16(t, POS + 8 * i + 4) + hle_dm16(t, VOFF + 4));
+        in[i].x = (int16_t)(hle_dm16(t, src + 8 * i) + hle_dm16(t, VOFF));
+        in[i].y = (int16_t)(hle_dm16(t, src + 8 * i + 2) + MUT(179, hle_dm16(t, VOFF + 2), 0));
+        in[i].z = (int16_t)(hle_dm16(t, src + 8 * i + 4) + hle_dm16(t, VOFF + 4));
     }
     f3d_vtx_xform(&c, in, tot, out);
     {   /* what the load leaves in the carried lanes: every pair's code transforms v26 / v27; v7 and VCO are the last pair's; v8, v13 .. v15 are matrix rows (both halves alike) */
@@ -491,7 +736,7 @@ static int cmd_vertices(struct indy *f, unsigned n)
                 have = 0;
                 break;
             }
-            ivx_vtx[vi].fn(x, t, POS + 16 * pi);
+            ivx_vtx[vi].fn(x, t, src + 16 * pi);
             if (ivx_vtx[vi].need[2] & ~(ok26 | IVX_V78 | IVX_V13 | IVX_VCO | IVX_MEM))
                 ok26 = 0;
         }
@@ -506,13 +751,13 @@ static int cmd_vertices(struct indy *f, unsigned n)
             x->v[0][6] = hle_dm16(t, 0x134);            /* (the viewport scale, which the vertex code's prologue loads into both halves of v0) */
             x->v[0][7] = hle_dm16(t, 0x136);
             for (k = 0; k < 3; k++)                     /* (the load of the pair behind the last: 0x958) */
-                x->v[2][4 + k] = hle_dm16(t, POS + 16 * np + 8 + 2 * k);
+                x->v[2][4 + k] = hle_dm16(t, src + 16 * np + 8 + 2 * k);
             x->ok = (x->ok & (IVX_MEM | IVX_SCR)) | IVX_V78 | IVX_V13 | IVX_VCO | IVX_V0 | IVX_V2 | ok26;
         } else
             x->ok = 0;
     }
     for (i = 0; i < tot; i++) {
-        unsigned a = VREC + VSTRIDE * i;
+        unsigned a = dst + VSTRIDE * i;
         if (i < cnt) {
             for (k = 0; k < 4; k++) {
                 hle_st16(t, a + 2 * k, (uint16_t)out[i].cx[k]);
@@ -532,6 +777,15 @@ static int cmd_vertices(struct indy *f, unsigned n)
             hle_st8(t, a + 19, out[i].col[3]);
     }
     REG(f, R_T3) = (out[tot - 2].flags & MUT(183, 0x7070u, 0x7071u)) | ((uint32_t)(out[tot - 1].flags & 0x7070u) << 16);
+    return HLE_OK;
+}
+
+static int cmd_vertices(struct indy *f, unsigned n)
+{
+    struct hle_task *t = f->t;
+    int rc = vertices_at(f, n, POS, VREC);
+    if (rc != HLE_OK)
+        return rc;
     REG(f, R_S8) = 0x1060;
     if (f->hybrid && !f->lean) {                        /* (development: the triangle code on the interpreter reads the viewport and the normalisation from the vector registers that the vertex code loads: pc 0x9ec) */
         struct hle_cpu *cp = f->c;
@@ -1056,7 +1310,7 @@ static int tri_colours(struct indy *f, unsigned off, unsigned t3, unsigned t4, u
         unsigned i;
         int rc;
         REG(f, R_A1) = 42;
-        REG(f, R_RA) = t7 ? 0xb50 : 0xb30;
+        REG(f, R_RA) = t7 ? PCX(0xb50) : PCX(0xb30);
         REG(f, R_S8) = REG(f, R_RA);
         {
             unsigned ok0 = f->vx->ok;                   /* (the overlay's code leaves two matrix words in v7 and v8 and the VCO carry clear; the generated function) */
@@ -1220,7 +1474,7 @@ static int tri_draw(struct indy *f, const unsigned a[3], unsigned ra)
             for (k = 0; k < 3; k++)
                 for (q = 0; q < 10; q++)
                     keep[k][q] = hle_dm32(t, a[k] + 4 * q);
-            if ((rc = call_deferred(f, 0x2ac)) != HLE_OK)
+            if ((rc = call_deferred(f, PCX(0x2ac))) != HLE_OK)
                 return rc;
             if (REG(f, R_S5) != s5 || hle_dm8(t, 0x14a) != tb)
                 return hle_decline(t, "a deferred list changed the geometry mode or the tile");
@@ -1228,7 +1482,7 @@ static int tri_draw(struct indy *f, const unsigned a[3], unsigned ra)
                 for (q = 0; q < 10; q++)
                     if (hle_dm32(t, a[k] + 4 * q) != keep[k][q] && MUT(193, 1, 0))
                         return hle_decline(t, "a deferred list changed a vertex record");
-        } else if ((rc = call_deferred(f, 0x2ac)) != HLE_OK)
+        } else if ((rc = call_deferred(f, PCX(0x2ac))) != HLE_OK)
             return rc;
         /* the carried lanes (section 8): the triangle's own code computes X from X; with bit 12 the texture lanes come from X too */
         {
@@ -1387,7 +1641,7 @@ static int cmd_tri(struct indy *f, unsigned off, int quad)
         return rc;
     REG(f, R_T3) = t3;
     if (!quad) {
-        if ((rc = tri_setup(f, t3, t4, t5, 0xb38)) != HLE_OK)
+        if ((rc = tri_setup(f, t3, t4, t5, PCX(0xb38))) != HLE_OK)
             return rc;
         return flush(f);
     }
@@ -1398,12 +1652,12 @@ static int cmd_tri(struct indy *f, unsigned off, int quad)
         return hle_decline(t, "a triangle vertex outside the vertex records");
     st32u(t, t7 + 16, MUT(197, c4, 0));
     st32u(t, t7 + 20, f->v0_hi);
-    if ((rc = tri_setup(f, t3, t4, t5, 0xb68)) != HLE_OK)
+    if ((rc = tri_setup(f, t3, t4, t5, PCX(0xb68))) != HLE_OK)
         return rc;
     if ((rc = flush(f)) != HLE_OK)
         return rc;
     REG(f, R_T3) = t3;
-    if ((rc = tri_setup(f, t3, MUT(196, t5, t4), t7, 0xb80)) != HLE_OK)
+    if ((rc = tri_setup(f, t3, MUT(196, t5, t4), t7, PCX(0xb80))) != HLE_OK)
         return rc;
     return flush(f);
 }
@@ -1445,6 +1699,21 @@ static int step(struct indy *f, int *done)
         kind = K_RDP;
     } else {
         unsigned pc = (op >> 6) ? hle_dm16(t, ((2 * op) & 0x1fe) - 0x9c) : hle_dm16(t, 0xb6 + ((2 * op) & 0x1fe));       /* (the table at DMEM 0xb6; classes 1 and 2 enter it at 0xb6 - 0x9c + 2 (op - 0x40)) */
+        if (f->terr && (pc & 0xfff) >= NB_WALK && (pc & 0xfff) < NB_WALK + NB_OVL18_LEN) {      /* (the terrain's code where the text has the triangle commands) */
+            if ((pc & 0xfff) == NB_END)
+                return naboo_sub_end(f, s1);
+            if ((pc & 0xfff) != NB_BE) {
+                REG(f, R_S1) = s1;
+                return -1;
+            }
+            if ((rc = naboo_be(f)) != HLE_OK)
+                return rc;
+            goto tail;
+        }
+        if (f->w2 && (pc & 0xfff) >= (hle_dm16(t, 104) & 0xfffu) && (pc & 0xfff) < (hle_dm16(t, 104) & 0xfffu) + 0x2c0) {
+            REG(f, R_S1) = s1;
+            return -1;
+        }
         kind = classify(pc & 0xfff);
         switch (kind) {
         case K_NOP: break;
@@ -1505,6 +1774,7 @@ static int step(struct indy *f, int *done)
         if (rc != HLE_OK)
             return rc;
     }
+tail:
     if (REG(f, R_S1) == CMD_HI)
         return set_list(f, hle_dm32(t, NEXT_CHUNK));
     return HLE_OK;
@@ -1525,6 +1795,115 @@ static int interp_step(struct indy *f)
     if (rc == HLE_STOP)
         return HLE_OK;
     return rc == HLE_OK ? ENDED : rc;                  /* the task ended (the exit code's break) */
+}
+
+/* Command 0x05 with an overlay the C code has no form of (the particles 36, the effect 39, Battle for Naboo's terrain 9 / 12 / 15): the command runs on the microcode's own code, to the next command
+ * fetch. The interpreter needs what the microcode has: the command buffer in DMEM (the lean mode reads the list from RDRAM: the chunk is copied in) and the vector registers. Of those the register file
+ * has the constants (the initialisation ran on the interpreter) and gets the lanes of X, which must all be known; a lane outside X that such an overlay read before writing it would be stale, and the
+ * captured tasks say none does (docs/testing.md). Afterwards X is the register file's. */
+static int ovl_interp(struct indy *f)
+{
+    struct hle_task *t = f->t;
+    struct indy_vx *x = f->vx;
+    uint16_t (*vr)[8], (*fl)[16];
+    unsigned i;
+    int rc;
+    if (f->sub)
+        return hle_decline(t, "an overlay command in a deferred list");
+    {   /* HLE_INDY_NOTERRAIN=1 (a measurement aid): a task with Battle for Naboo's terrain is left to the JIT */
+        static int noterr = -1;
+        unsigned n = f->w1 & 63;
+        if (noterr < 0)
+            noterr = getenv("HLE_INDY_NOTERRAIN") != NULL;
+        if (noterr && (f->w2 || f->terr || ((f->w0 >> 24) == 0x05 && (hle_dm8(t, 0x6a + n) >> 4) == 4)))
+            return hle_decline(t, "the terrain switched off (HLE_INDY_NOTERRAIN)");
+    }
+    if (!hle_vview(t, &vr, &fl))
+        return hle_decline(t, "an overlay on its own code without the register file");
+    /* Indiana Jones: a guard no capture needs (without it the same tasks came out equal). Battle for Naboo's terrain leaves lanes unknown behind most triangles and its overlays read none of them
+     * before writing it in any captured task: there the file's lanes stay as they are for the groups that are not known */
+    if (!g_sh && (x->ok & IVX_REGS_ALL) != IVX_REGS_ALL)
+        return hle_decline(t, "an overlay on its own code behind code whose leftovers are not followed");
+    for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
+        if (x->ok & ivx_lane_group[i])
+            vr[ivx_lanes[i][0]][ivx_lanes[i][1]] = x->v[ivx_lanes[i][0]][ivx_lanes[i][1]];
+    if (x->ok & IVX_VCO)
+        fl[0][8 + 1] = x->vco1 ? 0xffff : 0;
+    if (f->lean && MUT(786, 1, 0)) {
+        uint32_t a = hle_dm32(t, THIS_CHUNK);
+        for (i = 0; i < 264; i += 4)
+            hle_st32(t, CMD_LO + i, hle_rd32(t, a + i));
+    }
+    {
+        /* a deferred list the overlay's code starts (pc 0x7b0) runs in the command loop and comes back into the overlay: its commands are on the display list stack above the depth of this one */
+        unsigned depth0 = hle_dm8(t, DEPTH), lo = hle_dm16(t, 104) & 0xfff, n = 0;
+        uint32_t w2[0x2c0 / 4];
+        memcpy(w2, &t->imem[lo >> 2], sizeof(w2));
+        static uint8_t stops[1024];
+        struct hle_cpu *c = f->c;
+        stops[NB_WALK >> 2] = (uint8_t)(f->terr && MUT(795, 1, 0));     /* the terrain's walk, entered from the overlays that make its vertices */
+        stops[NB_XFORM >> 2] = (uint8_t)(f->terr && MUT(796, 1, 0));       /* the vertex transform behind its two address constants: the terrain's overlays enter it with their own */
+        stops[0x1a8 >> 2] = MUT(790, 1, 0);             /* the triangle routine: the C code's (tri_setup), from the registers the overlay's code calls it with */
+        c->pc = HEAD;
+        f->bridge = 1;
+        do {
+            c->stop_pc = HEAD;
+            c->stop_set = stops;
+            c->steps = 0;
+            rc = hle_rsp_run(t, c);
+            c->stop_set = NULL;
+            if (rc == HLE_STOP && (c->pc == 0x1a8 || (c->pc == NB_WALK && stops[NB_WALK >> 2]) || (c->pc == NB_XFORM && stops[NB_XFORM >> 2]))) {
+                unsigned ra = REG(f, R_RA), walk = c->pc == NB_WALK, xf = c->pc == NB_XFORM;
+                for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
+                    x->v[ivx_lanes[i][0]][ivx_lanes[i][1]] = vr[ivx_lanes[i][0]][ivx_lanes[i][1]];
+                x->vco1 = fl[0][8 + 1] != 0;
+                x->ok = IVX_REGS_ALL | IVX_MEM;
+                if (xf) {
+                    unsigned n2 = REG(f, R_T2), src = REG(f, R_T5) & 0xfff, dst = REG(f, R_T1), tot = ((n2 ? n2 : 1) + 1) & ~1u;
+                    if (n2 > 32 || src > 0xf00 || (src & 1) || dst < VREC || (dst - VREC) % VSTRIDE || dst + VSTRIDE * tot > 0xd40)
+                        rc = hle_decline(t, "a vertex transform of the terrain outside the buffers");
+                    else
+                        rc = vertices_at(f, n2, src, dst);
+                } else
+                    rc = walk ? naboo_walk(f, 0) : tri_setup(f, REG(f, R_T3), REG(f, R_T4), REG(f, R_T5), ra);
+                if (rc != HLE_OK) {
+                    f->bridge = 0;
+                    return rc;
+                }
+                for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
+                    if (x->ok & ivx_lane_group[i])
+                        vr[ivx_lanes[i][0]][ivx_lanes[i][1]] = x->v[ivx_lanes[i][0]][ivx_lanes[i][1]];
+                if (x->ok & IVX_VCO)
+                    fl[0][8 + 1] = x->vco1 ? 0xffff : 0;
+                c->pc = walk ? 0x060 : xf ? REG(f, R_S8) & 0xffc : ra & 0xffc;
+                if (++n > 65536) {
+                    f->bridge = 0;
+                    return hle_decline(t, "an overlay command that does not end");
+                }
+                continue;
+            }
+            if (rc != HLE_STOP) {
+                f->bridge = 0;
+                return rc == HLE_OK ? hle_decline(t, "the task ended inside an overlay command") : rc;
+            }
+            if (++n > 65536) {
+                f->bridge = 0;
+                return hle_decline(t, "a deferred list inside an overlay command that does not end");
+            }
+        } while (c->pc != HEAD || MUT(788, hle_dm8(t, DEPTH) > depth0, 0));
+        f->bridge = 0;
+        f->terr = g_sh && hash_imem(t, NB_WALK, NB_OVL18_LEN) == 0x5af372537ebd7d6eull;
+        if (memcmp(w2, &t->imem[lo >> 2], sizeof(w2)))
+            f->w2 = 1;
+    }
+    for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
+        x->v[ivx_lanes[i][0]][ivx_lanes[i][1]] = vr[ivx_lanes[i][0]][ivx_lanes[i][1]];
+    x->vco1 = fl[0][8 + 1] != 0;
+    x->ok = IVX_REGS_ALL | IVX_MEM;
+    if (!x->first)
+        x->first = 2;
+    f->vx_events++;
+    return HLE_OK;
 }
 
 /* HLE_INDY_LOCKSTEP=1 (with ARMLET_HLE_EXACT=1 and HLE_INDY_HYBRID=1): every command that the C code implements is run by it, the state is put back, the interpreter runs the same command and the
@@ -1629,8 +2008,16 @@ static int run_loop(struct indy *f, int *done)
             }
         }
         if (rc == -1 || rc == -2) {
-            if (!f->hybrid || f->lean)
+            if (rc == -1 && !f->hybrid && ((f->w0 >> 24) == 0x05 || f->w2) && MUT(787, 1, 0)) {
+                if ((rc = ovl_interp(f)) != HLE_OK)
+                    return rc;
+                continue;
+            }
+            if (!f->hybrid || f->lean) {
+                if (getenv("HLE_INDY_WHY"))
+                    fprintf(stderr, "WHY command %08x %08x rc %d\n", f->w0, f->w1, rc);
                 return hle_decline(t, "a command the native loop does not implement");
+            }
             if (f->lockstep && !f->sub) {
                 memcpy(t->dmem, l_ls.d0, 4096);
                 memcpy(t->imem, l_ls.i0, 4096);
@@ -1665,7 +2052,7 @@ static int indy_run(struct hle_task *t, const struct hle_ucode *u)
     uint16_t (*vr)[8], (*fl)[16];
     unsigned i, have = (unsigned)hle_vview(t, &vr, &fl);
     int rc;
-    (void)u;
+    g_sh = u->fam_data ? 4 : 0;                         /* (fam_data set: Battle for Naboo's text) */
     memset(&vx, 0, sizeof(vx));
     {
         static unsigned serial;
@@ -1748,5 +2135,9 @@ static const struct hle_family l_fam = { .name = "indy", .run = indy_run };
 static const struct hle_dead_range l_dead[] = { { 0x16a, 0x16c }, { 0x270, 0x378 }, { 0x590, 0x596 }, { 0xf80, 0xfd0 } };
 
 HLE_UCODE(l_indy_new) = { .id = 0xa6c64e8d82ca6346ull, .name = "Indiana Jones and the Infernal Machine", .fam = &l_fam, .flags = HLE_F_REGS_LIVE, .live_sregs = (1u << 11) | (1u << 30), .live_vregs = 1u << 7 | 1u << 8 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 26 | 1u << 27, .ring_off = 0xfe8, .dead = l_dead, .n_dead = 4 };
+
+static const int l_naboo = 1;
+HLE_UCODE(l_f5_naboo) = { .id = 0x5c725a6a9b8aff7aull, .name = "Star Wars Episode I: Battle for Naboo", .fam = &l_fam, .fam_data = &l_naboo, .flags = HLE_F_REGS_LIVE, .live_sregs = (1u << 11) | (1u << 30),
+    .live_vregs = 1u << 7 | 1u << 8 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 26 | 1u << 27, .ring_off = 0xfe8, .dead = l_dead, .n_dead = 4 };
 
 #endif

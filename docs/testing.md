@@ -1596,3 +1596,48 @@ The record and the block command (docs/ucode-f3dex2-dialects.md, last section). 
 
 Not checked by a capture: the guards (a block of more than 17 commands, a list-moving command inside a block, FIFO bounds other than the text's constants); they decline.
 
+## Battle for Naboo on the Indiana Jones front-end (2026-11-29)
+
+docs/ucode-indy.md, last section. Captures: `ARMLET_HLE_CAPTURE` over 9000 frames of the USA ROM, every 11th task (500).
+
+| check | result |
+|---|---|
+| `armlet-native-replay` over the 500 captures | 320 native == JIT, 180 declined: 161 at command 0x05 (overlay 15 in 122, overlay 36 in 39), 18 at overlay 33's lights, 1 at a triangle the clipper discards |
+| 9000-frame gates, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1 ARMLET_DMEM_POISON=mask` and `armlet` | identical (hash, state, 6 pictures, audio); verify 0 differences in 6465 native tasks; 1982 declined (1785 command 0x05, 195 overlay 33, 2 clipper) |
+| Indiana Jones' captures (509 of the first minute, 1024 of the later scene) | as before: 491 and 603 native == JIT |
+| mutation 784 (the return addresses not moved by the shift) | 200 of the 500 captures differ |
+
+With the overlay commands on the microcode's own code (`ovl_interp`, same section of the spec):
+
+| check | result |
+|---|---|
+| the 500 captures, default | 329 native == JIT, 171 declined (152 the terrain, 18 overlay 33's lights, 1 clipper) |
+| the 500 captures, `HLE_INDY_TERRAIN=1` | 473 native == JIT, 27 declined |
+| `--bench 10` on every fifth-ish capture: 65 native tasks by default | front-end 123 us against 244 us on the JIT; with the terrain bridged, the 24 terrain tasks of 94: 1617 us against 1034 us |
+| 9000-frame gates, Naboo and Indiana Jones, all four modes | identical; verify 0 differences in 6565 (Naboo, 77.7 % of its 8447 graphics tasks) and 3621 (Indiana Jones) native tasks |
+| Indiana Jones' captures (509 / 1024) | as before: 491 and 603 native == JIT |
+| mutation 786 (the chunk not copied in) | 4 more captures decline, none differs |
+| mutation 788 (the deferred list inside an overlay not followed) | 9 more decline, none differs |
+| mutation 787 (the bridge off) | none, by construction |
+| the two guards (unknown lanes; handlers in a replaced second window) switched off | no capture differs (5 more run with the terrain bridged): not mutation-checked, kept as declines |
+
+## Battle for Naboo's terrain (2026-11-29)
+
+The walk, its hook and list end in C, the triangle code and the transform taken out of the interpreted overlay commands (docs/ucode-indy.md, "Battle for Naboo's terrain"). The terrain is on by default from here on; the
+rows above with 329 / 473 captures are the state before it.
+
+| check | result |
+|---|---|
+| the 500 Naboo captures | 478 native == JIT, 22 declined (21 overlay 33's lights, 1 clipper) |
+| Indiana Jones' captures (509 / 1024) | as before: 491 and 603 native == JIT |
+| 9000-frame gates, Naboo and Indiana Jones, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1 ARMLET_DMEM_POISON=mask` and `armlet` | identical; verify 0 differences in 8287 (Naboo) and 3622 tasks; Naboo 8223 of 8447 graphics tasks native (97.3 %; 222 decline at overlay 33's lights, 2 at the clipper) |
+| `--bench 5` on every second capture (240 native tasks) | front-end 98.5 ms against 127.5 ms on the JIT in total (1.29x); 26 tasks are slower than on the JIT (21.1 ms against 12.6 ms): the ones with much vertex generation or many particles, which still run on the interpreter |
+| the 38 sampled terrain tasks, step by step | all on the interpreter: 1617 us against 1034 us (24 tasks); the triangle code taken out: 1387 against 1133; the walk and hook in C: 1104 against 1136; the transform taken out: 1020 against 1140 |
+| mutation 791 (the hook appends its commands for every kind) | 57 captures differ |
+| mutation 792 (the second other-mode variant at 0xe60 without its bit) | 75 |
+| mutation 794 (command 0xbe: the fourth corner's texture word) | 107 |
+| mutation 786 (the chunk not copied in for the interpreter) | 4 differ, 149 more decline |
+| mutation 788 (a deferred list inside an overlay command not followed) | 49 more decline, none differs |
+| mutations 790, 795, 796 (the three take-overs off) | none, by construction: the interpreter does the same |
+| not checked by any capture | the triangle kind 32 of the walk (alphas of 0xb03 all zero); the guards |
+

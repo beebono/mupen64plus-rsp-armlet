@@ -167,7 +167,7 @@ extern "C" int hle_rsp_run(struct hle_task *t, struct hle_cpu *c)
 		bool branch = false, taken = false;
 		unsigned target = 0;
 
-		if (!pending && ran && c->pc == c->stop_pc)
+		if (!pending && ran && (c->pc == c->stop_pc || (c->stop_set && c->stop_set[(c->pc >> 2) & 1023])))
 			return HLE_STOP;
 		if (++c->steps > c->max_steps)
 			return decline(t, "interpreter step limit at pc %03x%.0u", c->pc, 0);

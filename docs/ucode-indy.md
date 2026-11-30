@@ -158,3 +158,39 @@ takes its randomness from `DPC_CLOCK` (mfc0 12); 36 builds geometry from such re
 more than 56 entries is loaded over them, and the lighting reads its last pair's entries from there, so they are not dead: with `ARMLET_DMEM_POISON=mask` a 10800-frame run differed from the reference
 (call 9261) while 0x560 .. 0x58a was a dead range. The native clipper writes them now (`f3d_clip_out.pass`) and the range is compared.
 
+## 10. Battle for Naboo: the same text, 4 bytes further on (2026-11-29)
+
+Battle for Naboo's text (`5c725a6a9b8aff7a`) aligns with this one in 991 of 1024 words. The differences: the call at 0x324 (`jal 0x7b0`, the deferred list) is made through a pointer (`lh v0, 0x152; jalr v0`; the
+initialisation stores 0x17b4 there, the same routine), so the code from 0x320 to 0xde0 lies 4 bytes further on; the return addresses the code keeps move with it. The data image has the same handler table with those
+pcs (two entries differ: 0xde, a no-op here, is 0xc24, and 0xe0 is 0xb08 for 0xaf8) and another overlay table: overlays 3, 42 and 45 are this text's with their jumps into the text moved (three, one and one words),
+27, 33, 24, 30, 36 and 39 are the same images, and the three of the second IMEM window (9, 12, 15, at 0xaa0) are Naboo's own: its terrain.
+
+**In the front-end** (`hle_indy.c`): the record `l_f5_naboo` sets a shift (`g_sh`, `PCX`): the handler table's pcs are taken back by it, the return addresses the triangle commands pass on are moved by it, the three moved overlay
+images are known by their hashes, and a task whose pointer at 0x152 is not the default declines at the deferred list. Everything else is the code of sections 1 to 9, bit for bit. Mutation 784 (the return addresses not
+moved).
+
+**Command 0x05 with an overlay the C code has no form of** (`ovl_interp`; both games): the command runs on the microcode's own code, on the interpreter, to the next command fetch of the same list level (a deferred list the
+overlay starts runs in the command loop above that level and comes back into the overlay: the interpreter goes on until the display list stack is back at the command's depth; mutation 788). The interpreter gets the
+command buffer (the lean mode does not keep it in DMEM: the chunk is copied in; mutation 786) and the lanes of X in the register file, which must all be known; X is read back from the file afterwards. Mutation 787
+switches the bridge off. Two guards that no capture needs stay as declines: the lanes of X unknown at such a command (without the guard the same tasks came out equal), and, once an overlay has replaced the code of the
+second window, every command whose handler lies in that window going to the interpreter as well.
+
+**Battle for Naboo's terrain.** The overlay table's three windows are IMEM 0xd60 (index 0), 0xaa0 (index 2: the text's triangle, colour and load commands) and 0xcf0 (index 4, which reaches into the first). The terrain uses
+four overlays of its own: 15 (at 0xcf0; command 0x05: the set-up, scalar copies from the command into the tables at 0xdd0 / 0xc68 / 0xd58, the load of overlay 18, the pointer at 0x152 set to 0x1cc8; its other entry puts the
+text's code and the pointer back), 9 and 12 (at 0xcf0: they make the vertices of a patch, vector code, and jump into the vertex transform behind its two address constants, pc 0x840, with their own source and destination),
+and 18 (at 0xaa0, in place of the text's triangle commands: the walk). The walk, the routine the triangle code calls through the pointer and the command that ends the terrain's deferred list are scalar code and are C here
+(`naboo_walk`, `naboo_tri`, `naboo_be`, `naboo_hook`, `naboo_sub_end`, read from the disassembly of overlay 18; the comments give the pcs):
+
+- the walk (pc 0xaa0; command 0xbe enters at 0xb08): two masks at 0xdac / 0xdae are shifted up in turn; bit 7 gives a cell's pair of triangles, bit 7 with bit 15 ends the command. A triangle takes three corner indices
+  from the cell (through the record table at 0xd58), copies their colour words from 0xb78, sets the triangle's kind at 0x103 from the colours' alphas (0, 16, or 32 with the alphas of 0xb03) and goes to the triangle code;
+- the hook (pc 0xcc8, from the triangle code's call at 0x2a8): the kind is ORed into 0x100; without a deferred list the buffer is flushed and a sync plus the 16 bytes at 0xe50 + kind are appended; with one, the list runs
+  in the command loop until its command 0xde (pc 0xc24), which pops the list level by hand, makes the 16 bytes at 0xe50 from the other-mode command of the state and the command in front of it, flushes, stores the two
+  variants of the other-mode word at 0xe70 / 0xe60 and appends the 16 bytes of the kind.
+
+`f->terr` says that IMEM 0xaa0 .. 0xcf0 holds overlay 18 (by the hash of the window, taken after every overlay command). Then command 0xbe and 0xde are the C code's, every other command whose handler lies there goes to
+the microcode's own code, and inside an overlay command the interpreter stops at three pcs that the C code takes over: 0x1a8 (the triangle code: `tri_setup`), 0x840 (the transform: `vertices_at`, the command's
+transform with the source and destination as arguments; only in terrain mode, because the particles' overlay reads registers the transform leaves) and 0xaa0 (the walk). What is left on the interpreter is the set-up
+and the vertex generation of overlays 15, 9 and 12, and the particles' overlay 36. For Naboo the lanes of X need not be known at an overlay command (no captured task's overlay reads one before writing it); Indiana Jones
+keeps that guard. `HLE_INDY_NOTERRAIN=1` leaves a terrain task to the JIT (a measurement aid). Mutations 790 / 795 / 796 switch the three take-overs off, 791, 792 and 794 are in the hook, the list's end and
+command 0xbe. Open: the vertex generation and the particles natively (a translation of their code is not something the tree can hold), overlay 33's other lights; results in docs/testing.md.
+

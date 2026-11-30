@@ -537,6 +537,7 @@ void hle_cpu_init(struct hle_task *t, struct hle_cpu *c, unsigned pc, unsigned m
     c->steps = 0;
     c->max_steps = max_steps;
     c->stop_pc = 0x1000;
+    c->stop_set = NULL;
 }
 
 void hle_break(struct hle_task *t, unsigned end_pc)

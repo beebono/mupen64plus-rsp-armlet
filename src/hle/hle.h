@@ -217,6 +217,7 @@ struct hle_cpu {
     uint32_t *r;                    /* the scalar registers: the JIT's own array, r[0] is kept 0 */
     unsigned pc;                    /* byte offset in IMEM, word aligned */
     unsigned steps, max_steps;
+    const uint8_t *stop_set;        /* or NULL: 1024 flags by pc / 4, more pcs at which hle_rsp_run returns HLE_STOP (a front-end that takes routines of the microcode out of an interpreted stretch) */
     unsigned stop_pc;               /* hle_rsp_run returns HLE_STOP when it reaches this pc after at least one instruction (0x1000: never) */
 };
 void hle_cpu_init(struct hle_task *t, struct hle_cpu *c, unsigned pc, unsigned max_steps);
