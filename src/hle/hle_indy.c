@@ -21,7 +21,6 @@
 #include "hle.h"
 #include "hle_fx.h"
 #include "hle_internal.h"
-#include "hle_fac5.h"
 
 #ifdef ARMLET_NATIVE
 
@@ -30,6 +29,7 @@
 #else
 #define MUT(n, ok, bad) (ok)
 #endif
+#include "hle_fac5.h"
 
 /* registers by their names in the microcode */
 enum { R_AT = 1, R_V0 = 2, R_V1 = 3, R_A0 = 4, R_A1 = 5, R_A2 = 6, R_A3 = 7, R_T0 = 8, R_T1 = 9, R_T2 = 10, R_T3 = 11, R_T4 = 12, R_T5 = 13, R_T6 = 14, R_T7 = 15,
@@ -40,6 +40,7 @@ enum { HEAD = 0x30, CMD_LO = 0x270, CMD_HI = 0x378, OUT_LO = 0xe80, OUT_FLUSH = 
        NEXT_CHUNK = 0x5a0, THIS_CHUNK = 0x5a4, DEFERRED = 0x58c, STACK = 0xfe0, DEPTH = 0x142, SIG0 = 0x80, POLL_LIMIT = 30000 };
 
 struct indy {
+    struct fac5 g;                      /* the loop's shared part (hle_fac5.h): the list chunks, the list calls, the flush */
     struct hle_task *t;
     struct hle_cpu *c;
     int lean;
@@ -144,10 +145,7 @@ static inline void st32u(struct hle_task *t, unsigned a, uint32_t v)
  * holds is at DMEM[0x5a4], the link of the one after it at DMEM[0x5a0]. The lean mode reads the commands from RDRAM. */
 static inline uint32_t chunk_word(struct indy *f, unsigned off)         /* the word at byte off of the command buffer */
 {
-    struct hle_task *t = f->t;
-    if (!f->lean)
-        return hle_dm32(t, CMD_LO + off);
-    return hle_rd32(t, hle_dm32(t, THIS_CHUNK) + off);
+    return fac5_chunk_word(&f->g, off);
 }
 
 /* a byte of DMEM as the microcode has it: the command buffer is not staged in the lean mode */
@@ -165,29 +163,7 @@ static inline unsigned mc_dm8(struct indy *f, unsigned a)
  * the RDP; with the video plugin synchronous nothing waits, a state in which it would wait for ever declines. */
 static int flush(struct indy *f)
 {
-    struct hle_task *t = f->t;
-    uint32_t s0 = REG(f, R_S0), cur = hle_dm32(t, PB + 8), n = s0 - OUT_LO, end = hle_dm32(t, PB + 4), cr;
-    if (!n)
-        return HLE_OK;                                  /* (0xe4: the buffer is empty) */
-    if ((int32_t)(end - (cur + n)) < MUT(173, 0, 1)) {
-        if (*t->cr[11] & 0x400)
-            return hle_decline(t, "FIFO: DPC start valid while wrapping");
-        cur = hle_dm32(t, PB);
-        if (*t->cr[10] == cur)
-            return hle_decline(t, "FIFO: the RDP stands at the start while wrapping");
-        hle_mtc0(t, 8, cur);
-    }
-    cr = *t->cr[10];
-    if ((int32_t)(cur - cr) < 0 && (int32_t)(cur + n - cr) >= 0)
-        return hle_decline(t, "FIFO: the RDP is in the way");
-    if (f->lean && !(cur & 7) && !(n & 7))
-        hle_rdram_write(t, cur, &t->dmem[OUT_LO >> 2], n);
-    else
-        hle_dma_write(t, OUT_LO, cur, n - 1);
-    hle_st32(t, PB + 8, cur + n);
-    hle_mtc0(t, 9, cur + n);
-    REG(f, R_S0) = OUT_LO;
-    return HLE_OK;
+    return fac5_flush(&f->g);                           /* (hle_fac5.h; mutation 173) */
 }
 
 /* ---- the commands --------------------------------------------------------------------------------------------------------------------------------------------------------- */
@@ -260,28 +236,13 @@ static int cmd_other(struct indy *f, int conditional)
 /* pc 0x70 (and the code it returns to at 0x10): the chunk at RDRAM address `addr` becomes the current one, s1 points at its first command, the link of the chunk after it is kept */
 static int set_list(struct indy *f, uint32_t addr)
 {
-    struct hle_task *t = f->t;
-    if (f->lean && (addr & 7))
-        return hle_decline(t, "a display list chunk that is not 8-byte aligned");
-    hle_st32(t, THIS_CHUNK, addr);
-    REG(f, R_S1) = CMD_LO + 8;
-    if (!f->lean)
-        hle_dma_read(t, CMD_LO, addr, 263);
-    hle_st32(t, NEXT_CHUNK, chunk_word(f, 0));
-    return HLE_OK;
+    return fac5_set_list(&f->g, addr);
 }
 
 /* pc 0x750: the display list command pushes the chunk and the command pointer (already past this command) and goes on at the address in w1 */
 static int cmd_dl(struct indy *f, uint32_t target)
 {
-    struct hle_task *t = f->t;
-    unsigned depth = hle_dm8(t, DEPTH);
-    if (depth > 0x18)
-        return hle_decline(t, "the display list stack is deeper than DMEM allows");
-    hle_st32(t, STACK + depth, hle_dm32(t, THIS_CHUNK));
-    hle_st32(t, STACK + depth + 4, REG(f, R_S1) + MUT(174, 0, 8));
-    hle_st8(t, DEPTH, (uint8_t)(depth + 8));
-    return set_list(f, target);
+    return fac5_call(&f->g, target, 0x18);              /* (hle_fac5.h; mutation 174) */
 }
 
 static int run_loop(struct indy *f, int *done);
@@ -2128,6 +2089,8 @@ static int indy_run(struct hle_task *t, const struct hle_ucode *u)
     return rc;
 }
 
+static const struct fac5_layout l_f5lay = { .head = HEAD, .cmd_lo = CMD_LO, .cmd_hi = CMD_HI, .chunk_len = 263, .out_lo = OUT_LO, .next_chunk = NEXT_CHUNK, .this_chunk = THIS_CHUNK, .stack = STACK, .depth = DEPTH };
+
 static int indy_task(struct hle_task *t, struct indy_vx *vxp)
 {
     struct hle_cpu c;
@@ -2146,6 +2109,12 @@ static int indy_task(struct hle_task *t, struct indy_vx *vxp)
     f.t = t;
     f.c = &c;
     f.lean = !hle_exact();
+    f.g.t = t;
+    f.g.c = &c;
+    f.g.L = &l_f5lay;
+    f.g.pb = PB;
+    f.g.lean = f.lean;
+    f.g.buf_chunk = f.g.last_list = 1;
     f.trace = getenv("HLE_INDY_TRACE") != NULL;
     f.hybrid = getenv("HLE_INDY_HYBRID") != NULL;
     f.lockstep = getenv("HLE_INDY_LOCKSTEP") != NULL;

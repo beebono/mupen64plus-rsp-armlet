@@ -19,21 +19,16 @@
 
 #ifdef ARMLET_NATIVE
 
-#ifdef ARMLET_HLE_MUTATE
-#define MUT(n, ok, bad) (ARMLET_HLE_MUTATE == (n) ? (bad) : (ok))
-#else
-#define MUT(n, ok, bad) (ok)
-#endif
 
 /* pcs of the handlers, as the tables at DMEM 214 (class 0) and 100 (classes 1 and 2) hold them */
 enum { H_NOP = 0x0d8, H_NEXT = 0x0e0, H_DL = 0x2a0, H_BRANCH = 0x2b8, H_END = 0x2c4, H_MASK_H = 0x2e4, H_MASK_L = 0x2ec, H_OTHER_H = 0x2fc, H_OTHER_L = 0x304,
-       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
+       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_VTX = 0x5b4, H_MTX = 0x504, H_COLS = 0x4f0, H_VEC = 0x4d4, MTX_MV = 0x5d0, MTX_P = 0x590, POS = 0x280, MTX = 0x610, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
 static const struct fac5_layout l_lay = { .head = 0x090, .cmd_lo = 0x170, .cmd_hi = 0x278, .chunk_len = 271, .out_lo = 0xd60, .stack = 0x650 };
 
 struct rogue {
     struct fac5 g;
     struct fac5_layout lay;             /* (l_lay with the addresses that hang on the pointer block) */
-    int trace, notri;
+    int trace, notri, novtx;
     unsigned ncmd;
 };
 #define REG(f, n) ((f)->g.c->r[n])
@@ -87,6 +82,50 @@ static int rogue_tri(struct rogue *f, unsigned t3, unsigned t4, unsigned t5, uns
     if (rc == F3D_TRI_OK)
         fac5_emit(&f->g, cmd, len);
     return HLE_OK;
+}
+
+/* A command on the microcode's own code (the patches' and the clipper's overlays) reaches the triangle code by itself: at its entry (pc 0x7f0, the flag tests) and behind them
+ * (pc 0x828) the C code takes over and returns where the code would. A triangle for the clipper goes on in the code. */
+enum { PC_TRI = 0x7f0, PC_DRAW = 0x828 };
+static int tri_hook(void *ctx, unsigned pc)
+{
+    struct rogue *f = (struct rogue *)ctx;
+    struct hle_task *t = f->g.t;
+    unsigned a[3] = { REG(f, 11) & 0xfff, REG(f, 12) & 0xfff, REG(f, 13) & 0xfff }, len = 0, k;
+    struct f3d_tri_in ti;
+    struct f3d_vtx v[3];
+    uint8_t cmd[0xc0];
+    int rc;
+    for (k = 0; k < 3; k++)
+        if (a[k] + 40 > 0x1000)
+            return HLE_STOP;
+    if (pc == PC_TRI) {
+        int fl = tri_flags(t, a[0], a[1], a[2]);
+        if (fl == 2)
+            return HLE_STOP;
+        if (fl == 1) {
+            f->g.c->pc = REG(f, R_RA) & 0xffc;
+            return HLE_OK;
+        }
+    }
+    REG(f, R_S8) = REG(f, R_RA);
+    rc = fac5_tri_kernel(t, a, hle_dm32(t, f->g.pb + 52), hle_dm16(t, f->g.pb + 62), hle_dm8(t, f->g.pb + 58), SORT, STAGE, &ti, v, cmd, &len);
+    if (rc < 0)
+        return HLE_DECLINE;
+    REG(f, 11) = a[ti.ord[0]];
+    REG(f, 12) = a[ti.ord[1]];
+    REG(f, 13) = a[ti.ord[2]];
+    if (rc == F3D_TRI_OK)
+        fac5_emit(&f->g, cmd, len);
+    f->g.c->pc = REG(f, R_S8) & 0xffc;
+    return HLE_OK;
+}
+
+static int rogue_interp(struct rogue *f)
+{
+    static uint8_t stops[1024];
+    stops[PC_TRI >> 2] = stops[PC_DRAW >> 2] = (uint8_t)!f->notri;
+    return fac5_interp_hooked(&f->g, 4, stops, tri_hook, f);
 }
 
 static int rogue_tri_cmd(struct rogue *f, uint32_t w0, uint32_t w1, unsigned s1, int quad)
@@ -161,6 +200,59 @@ static int rogue_tri_cmd(struct rogue *f, uint32_t w0, uint32_t w1, unsigned s1,
         return rc;
     REG(f, R_RA) = REG(f, R_S8) = RA_TAIL;
     return fac5_flush(&f->g);
+}
+
+/* ---- the vertex command (0x04, pc 0x5b4) --------------------------------------------------------------------------------------------------------------------------------------- */
+/* (w0 & 1023) + 1 bytes from the address in w1 (not a segment address) go to DMEM 0x280, and (w0 >> 10) & 63 of the 8-byte positions there are transformed to the records at 0x670 by
+ * the matrix at 0x610: Indiana Jones' transform without its offset vector (fac5_vertices), the viewport at pb + 32 / + 40, the screen limits at 0x60, the fog words at 0x160. More
+ * vertices than the records below the output buffer hold: the command runs on the microcode's own code (-1). The registers a later command on that code may read from the transform
+ * (the viewport, the matrix rows, the normalisation) are put into the register file. */
+static int rogue_vtx(struct rogue *f, uint32_t w0, uint32_t w1)
+{
+    struct hle_task *t = f->g.t;
+    uint32_t pb = f->g.pb;
+    unsigned n = (w0 >> 10) & 63, cnt = n ? n : 1, k;
+    struct f3d_vctx c;
+    uint16_t (*vr)[8], (*fl)[16];
+    if (cnt > 42 || !hle_vview(t, &vr, &fl))
+        return -1;
+    hle_dma_read(t, POS, w1, w0 & 1023);
+    f->g.last_list = 1;
+    memset(&c, 0, sizeof(c));
+    f3d_load_mtx(&c.mp, t->dmem, MTX, 0);
+    for (k = 0; k < 4; k++) {
+        c.vscale[k] = (int16_t)hle_dm16(t, pb + 32 + 2 * k);
+        c.vtrans[k] = (int16_t)hle_dm16(t, pb + 40 + 2 * k);
+        c.vsign[k] = 1;
+    }
+    c.lim[0] = c.lim[2] = 32767;
+    c.lim[1] = (int16_t)hle_dm16(t, 0x62);
+    c.lim[3] = (int16_t)hle_dm16(t, 0x66);
+    c.persp = hle_dm16(t, pb + 62);
+    c.clip_k = (int16_t)hle_dm16(t, 6);
+    c.fog_wide = 1;
+    for (k = 0; k < 5; k++)
+        c.fogw[k] = (int16_t)hle_dm16(t, 0x160 + 2 * k);
+    c.flags_variant = F3D_FLAGS_SM64;
+    c.clip_acc = 1;
+    c.geom = (hle_dm16(t, pb + 52) & 1) ? F3D_G_FOG : 0;
+    REG(f, 11) = fac5_vertices(t, &c, cnt, POS, VREC, NULL);
+    REG(f, R_S8) = RA_TAIL;
+    REG(f, R_RA) = 0x6b8;
+    for (k = 0; k < 8; k++) {
+        vr[0][k] = hle_dm16(t, pb + 32 + 2 * (k & 3));
+        vr[1][k] = hle_dm16(t, pb + 40 + 2 * (k & 3));
+        vr[8][k] = hle_dm16(t, MTX + 2 * (k & 3));
+        vr[9][k] = hle_dm16(t, MTX + 8 + 2 * (k & 3));
+        vr[10][k] = hle_dm16(t, MTX + 16 + 2 * (k & 3));
+        vr[11][k] = hle_dm16(t, MTX + 24 + 2 * (k & 3));
+        vr[12][k] = hle_dm16(t, MTX + 32 + 2 * (k & 3));
+        vr[13][k] = hle_dm16(t, MTX + 40 + 2 * (k & 3));
+        vr[14][k] = hle_dm16(t, MTX + 48 + 2 * (k & 3));
+        vr[15][k] = hle_dm16(t, MTX + 56 + 2 * (k & 3));
+    }
+    vr[19][0] = hle_dm16(t, pb + 62);
+    return HLE_OK;
 }
 
 static int rogue_loop(struct rogue *f)
@@ -268,6 +360,55 @@ static int rogue_loop(struct rogue *f)
                 hle_st16(t, pb + 54, (uint16_t)((hle_dm16(t, pb + 54) & 0xfffd) | ((w0 & 1) << 1)));
                 hle_st32(t, pb + 56, w0);
                 break;
+            case H_MOVEWORD: {                          /* w1 to the address of the table entry (DMEM 198 + the low byte of w0) plus the offset in the middle of w0 */
+                unsigned a = (hle_dm16(t, 198 + (w0 & 255)) + ((w0 >> 8) & 0xffff)) & 0xfff, k;
+                REG(f, FAC5_S1) = s1 + 8;
+                for (k = 0; k < 4 && a + k < 0x1000; k++)
+                    hle_st8(t, a + k, (uint8_t)(w1 >> (24 - 8 * k)));
+                break;
+            }
+            case H_VEC: {                               /* 0x03: the 16 bytes behind the command to the address of a table entry (DMEM 70 + byte 1 of w0); as the code's SQV, up to a 16-byte boundary */
+                unsigned a = hle_dm16(t, 70 + ((w0 >> 16) & 255)) & 0xfff, n = 16 - (a & 15), k;
+                uint16_t (*vr)[8], (*fl)[16];
+                if (s1 + 24 > L->cmd_hi)
+                    return hle_decline(t, "a vector command across the end of a chunk");
+                for (k = 0; k < n; k++)
+                    hle_st8(t, a + k, (uint8_t)(fac5_chunk_word(&f->g, off + 8 + (k & ~3u)) >> (24 - 8 * (k & 3))));
+                if (hle_vview(t, &vr, &fl))
+                    for (k = 0; k < 8; k++)
+                        vr[0][k] = (uint16_t)(fac5_chunk_word(&f->g, off + 8 + 4 * (k >> 1)) >> (k & 1 ? 0 : 16));
+                REG(f, FAC5_S1) = s1 + 24;
+                break;
+            }
+            case H_COLS:                                /* 0x02: (w0 & 0xffff) + 1 bytes from the address in w1 to the colour table */
+                REG(f, FAC5_S1) = s1 + 8;
+                hle_dma_read(t, COLS, w1, w0 & 0xfff);
+                f->g.last_list = 1;
+                break;
+            case H_MTX: {                               /* 0x01: 64 bytes from the address in w1 to the projection (byte 1 bit 0) or the model matrix; behind a model matrix the product at 0x610 */
+                unsigned proj = (w0 >> 16) & 1;
+                REG(f, FAC5_S1) = s1 + 8;
+                hle_dma_read(t, proj ? MTX_P : MTX_MV, w1, 63);
+                f->g.last_list = 1;
+                if (!proj) {
+                    struct f3d_mtx a, b2, o;
+                    f3d_load_mtx(&a, t->dmem, MTX_MV, 0);
+                    f3d_load_mtx(&b2, t->dmem, MTX_P, 0);
+                    f3d_mtx_mul(&a, &b2, &o);
+                    f3d_store_mtx(&o, t->dmem, MTX);
+                }
+                break;
+            }
+            case H_VTX:
+                rc = f->novtx ? -1 : rogue_vtx(f, w0, w1);
+                if (rc == -1) {
+                    int r = rogue_interp(f);
+                    if (r)
+                        return r;
+                    continue;
+                }
+                REG(f, FAC5_S1) = s1 + 8;
+                break;
             case H_TRI1:
             case H_TRI2:
                 rc = f->notri ? -1 : rogue_tri_cmd(f, w0, w1, s1, (pc & 0xfff) == H_TRI2);
@@ -276,7 +417,7 @@ static int rogue_loop(struct rogue *f)
                 rc = HLE_OK;
                 /* fall through */
             default: {                                  /* the microcode's own code */
-                int r = fac5_interp(&f->g, 4);          /* (behind the poll, which the loop made) */
+                int r = rogue_interp(f);          /* (behind the poll, which the loop made) */
                 if (r)
                     return r;                           /* (FAC5_ENDED: the code's break has run) */
                 continue;
@@ -335,6 +476,7 @@ static int rogue_run(struct hle_task *t, const struct hle_ucode *u)
     f.lay.depth = (uint16_t)(f.g.pb + 82);
     f.g.L = &f.lay;
     f.trace = getenv("HLE_ROGUE_TRACE") != NULL;
+    f.novtx = getenv("HLE_ROGUE_NOVTX") != NULL;
     f.notri = getenv("HLE_ROGUE_NOTRI") != NULL;      /* (development: the triangle commands on the microcode's own code) */
     rc = rogue_loop(&f);
     if (rc == FAC5_ENDED)

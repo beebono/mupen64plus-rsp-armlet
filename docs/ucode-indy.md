@@ -206,8 +206,9 @@ records of the same 40 bytes (from 0x670), the sort tables at 0xaa .., the stagi
 their fractions and the w terms do not). `hle_indy.c` still has its own copies of the loop functions; `HLE_INDY_PLAIN=1` (development) sends its triangles through the plain kernel and lifts the lane guards.
 
 `hle_rogue.c`, behind `HLE_ROGUE_DEV` (without it every task declines): the loop, the RDP commands, the lists (call 0x06, branch 0x07, return 0xb8, next chunk 0xb5), the other modes (0xb3 / 0xbe with a mask word, 0xb9 / 0xba by
-field), the geometry mode and the texture state in C; the triangle commands 0xbf / 0xb4 in C unless a triangle needs the clipper (then the whole command runs on the microcode's code); matrices, vertices, patches and sprites
-on the microcode's code. Three things the exactness of the rest needed: the loop polls SP_STATUS through the JIT's own counters for every command (its idle-poll tracker took a sub-list called again and again for a
+field), the geometry mode, the texture state, the moveword (0xbc), the matrix (0x01: the load and, behind a model matrix, the product at 0x610), the colour table (0x02), the state vector (0x03) and the vertices (0x04:
+`fac5_vertices`, Indiana Jones' transform without its offset) in C; the triangle commands 0xbf / 0xb4 in C unless a triangle needs the clipper (then the whole command runs on the microcode's code); patches (0x05) and sprites
+(0xbd) on the microcode's code, with the triangles they and the clipper reach handed to the plain kernel (`tri_hook`). Three things the exactness of the rest needed: the loop polls SP_STATUS through the JIT's own counters for every command (its idle-poll tracker took a sub-list called again and again for a
 wait loop when only the bridged commands polled), the return-address registers are left as the loop's code leaves them (a bridged command saves and uses them), and the DMA registers end as the microcode's last DMA.
-State (docs/testing.md): the pictures of a 9000-frame run are those of the reference; the cost is about the JIT's, with the heavy tasks dearer, until the vertex commands are C.
+State (docs/testing.md): the pictures are those of the reference on the desktop and on the rgdsplus; on the desktop it costs about half the JIT, on the rgdsplus 13 % more than the JIT, because of what the patches still run on the interpreter.
 

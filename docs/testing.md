@@ -1652,3 +1652,25 @@ Not bit-exact by design from the triangle commands on (docs/ucode-indy.md, last 
 | 9000 frames, `ref` against `armlet-hle` with `HLE_ROGUE_DEV=1` | the RSP hash stream differs (expected), state and audio identical, 6 of 6 pictures identical; 3391 of 3392 graphics tasks native, none declined |
 | `HLE_INDY_PLAIN=1` on the Indiana Jones and Naboo captures | Indiana Jones: 509 of 509 native (18 decline without it), 305 differ in the RDP stream; later scene 636 of 1024 native, 225 differ; Naboo 478 of 500, 12 differ in DMEM only. Without the switch all three sets are as before (all equal) |
 
+## Factor 5 on the rgdsplus: plain against tracked triangles, Rogue Squadron's state (2026-11-29)
+
+After the vertex, matrix, colour-table, vector and moveword commands of Rogue Squadron went to C, the triangles of its bridged commands to the plain kernel (`tri_hook`), and Indiana Jones' list, call and flush
+functions to `hle_fac5.h` (its 2033 captures and the 9000-frame gates of both games as before: all equal, mutations 173 / 174 still caught).
+
+Desktop, Rogue Squadron (`HLE_ROGUE_DEV=1`): 191 captures, 149 equal, 42 differ (10 in the RDP stream: bit-12 fractions; the rest junk texture words of untextured vertices); `--bench 5` on 33 tasks 15.1 ms against
+28.1 ms on the JIT; in the plugin over 3000 frames 1517 ms of RSP time against 1813 ms.
+
+rgdsplus (RK3566, `performance` governor, the CFW's core, 3000 frames from power-on, `tools/equiv/host.sh`; total RSP time of the run, audio included):
+
+| game, build | RSP ms | native tasks | pictures against `ref` (6 frames) |
+|---|---|---|---|
+| Indiana Jones, JIT (`ARMLET_GFX=lle`) | 11354 | - | - |
+| Indiana Jones, default (tracked) | 12534, 12547 | 1144 of 1216, 71 declined, 7.9 ms each | 6 identical |
+| Indiana Jones, `HLE_INDY_PLAIN=1` | 8857, 8860 | 1338 of 1344, 5 declined, 5.3 ms each | 2 identical; 4 differ in 0.02 to 2.0 % of the pixels, nearly all by at most 9 levels, 4 and 8 pixels of two frames by more than 16 |
+| Rogue Squadron, JIT (the default: its record declines) | 11797 | - | - |
+| Rogue Squadron, `HLE_ROGUE_DEV=1` | 13284 (13717 before the last five commands went to C) | 1087, 10.5 ms each | 6 identical |
+
+So on the A55 the tracked Indiana Jones path costs more than the JIT in these frames and the plain one 22 % less, at differences that the eye does not find in the pictures (texel-edge noise). Rogue Squadron's
+front-end draws the reference's pictures but is 13 % dearer than the JIT there: `perf` has the interpreter (`hle_rsp_run`) as the plugin's first symbol; what still runs on it in these frames is the patches' overlay
+(command 0x05: its vertex generation and the back half of the transform) and the sprites.
+

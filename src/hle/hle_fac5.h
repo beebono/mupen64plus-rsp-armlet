@@ -18,6 +18,15 @@
 #include "f3d_fx.h"
 #include "hle.h"
 
+/* the mutation checks of the task-level path (tools/hle/mutcheck.sh): 173 the flush's wrap test, 174 the command pointer a list call pushes */
+#ifndef MUT
+#ifdef ARMLET_HLE_MUTATE
+#define MUT(n, ok, bad) (ARMLET_HLE_MUTATE == (n) ? (bad) : (ok))
+#else
+#define MUT(n, ok, bad) (ok)
+#endif
+#endif
+
 struct fac5_layout {
     uint16_t head;                      /* the command loop's first instruction (the status poll) */
     uint16_t cmd_lo, cmd_hi;            /* the command buffer: the chunk's first word, and where s1 stands when the chunk is used up */
@@ -56,7 +65,7 @@ static inline int fac5_flush(struct fac5 *g)
     uint32_t s0 = g->c->r[FAC5_S0], cur = hle_dm32(t, g->pb + 8), n = s0 - g->L->out_lo, end = hle_dm32(t, g->pb + 4), cr;
     if (!n)
         return HLE_OK;
-    if ((int32_t)(end - (cur + n)) < 0) {
+    if ((int32_t)(end - (cur + n)) < MUT(173, 0, 1)) {
         if (*t->cr[11] & 0x400)
             return hle_decline(t, "FIFO: DPC start valid while wrapping");
         cur = hle_dm32(t, g->pb);
@@ -102,7 +111,7 @@ static inline int fac5_call(struct fac5 *g, uint32_t target, unsigned max_depth)
     if (depth > max_depth)
         return hle_decline(t, "the display list stack is deeper than DMEM allows");
     hle_st32(t, g->L->stack + depth, hle_dm32(t, g->L->this_chunk));
-    hle_st32(t, g->L->stack + depth + 4, g->c->r[FAC5_S1]);
+    hle_st32(t, g->L->stack + depth + 4, g->c->r[FAC5_S1] + MUT(174, 0u, 8u));
     hle_st8(t, g->L->depth, (uint8_t)(depth + 8));
     return fac5_set_list(g, target);
 }
@@ -119,15 +128,19 @@ static inline void fac5_settle(struct fac5 *g)
 
 /* The command at s1 on the microcode's own code, to the next command fetch (`skip`: the bytes of the loop head the caller has done itself: the status poll). The lean mode does not keep the command buffer in DMEM: the chunk is copied in first (once per chunk).
  * Returns HLE_OK at the next fetch, FAC5_ENDED when the task ended there (the code's break), or a decline. */
-static inline int fac5_interp(struct fac5 *g, unsigned skip)
+/* fac5_interp_hooked: the same with more stops (`stops`, 1024 flags by pc / 4): at one of them `hook` does in C what the code there does and sets the pc to go on at (HLE_OK), or leaves
+ * the pc for the code to run itself (HLE_STOP), or declines */
+static inline int fac5_interp_hooked(struct fac5 *g, unsigned skip, const uint8_t *stops, int (*hook)(void *ctx, unsigned pc), void *ctx)
 {
     struct hle_task *t = g->t;
     struct hle_cpu *c = g->c;
+    unsigned n;
     int rc;
     if (g->lean) {
         uint32_t a = hle_dm32(t, g->L->this_chunk);
         if (a != g->buf_chunk) {
-            unsigned i, n = (g->L->chunk_len | 7u) + 1;
+            unsigned i;
+            n = (g->L->chunk_len | 7u) + 1;
             for (i = 0; i < n; i += 4)
                 hle_st32(t, g->L->cmd_lo + i, hle_rd32(t, a + i));
             g->buf_chunk = a;
@@ -137,10 +150,27 @@ static inline int fac5_interp(struct fac5 *g, unsigned skip)
     c->stop_pc = g->L->head;
     c->steps = 0;
     g->last_list = 1;                                   /* (whatever DMA the code makes is the last one; a chunk load before it no longer is) */
-    rc = hle_rsp_run(t, c);
+    for (n = 0;;) {
+        c->stop_set = stops;
+        rc = hle_rsp_run(t, c);
+        c->stop_set = NULL;
+        if (rc != HLE_STOP || c->pc == g->L->head || !hook)
+            break;
+        rc = hook(ctx, c->pc);
+        if (rc != HLE_OK && rc != HLE_STOP)
+            return rc;
+        if (++n > 100000)
+            return hle_decline(t, "a command on the microcode's own code that does not end");
+        c->steps = 0;
+    }
     if (g->lean && hle_dm32(t, g->L->this_chunk) != g->buf_chunk)
         g->buf_chunk = hle_dm32(t, g->L->this_chunk);       /* (the code loaded another chunk itself: the buffer is that one's) */
     return rc == HLE_STOP ? HLE_OK : rc == HLE_OK ? FAC5_ENDED : rc;
+}
+
+static inline int fac5_interp(struct fac5 *g, unsigned skip)
+{
+    return fac5_interp_hooked(g, skip, NULL, NULL, NULL);
 }
 
 /* The triangle code both microcodes share (Indiana Jones' pc 0x1d8, Rogue Squadron's 0x828), without what it leaves in the vector registers: the three 40-byte vertex records at a[] are
@@ -189,6 +219,48 @@ static inline int fac5_tri_kernel(struct hle_task *t, const unsigned a[3], uint3
         ti->tex_wm = 0;
     }
     return f3d_tri_setup_noclip(ti, cmd, len);
+}
+
+/* The vertex transform both microcodes share (Indiana Jones' pc 0x834, with an offset vector added to the positions first; Rogue Squadron's 0x5d8): n positions of 8 bytes at `src` to the
+ * 40-byte records at `dst`, in pairs (an odd count transforms one more, of which the fog byte is stored and the clip flags are kept). The context is the caller's (matrix, viewport,
+ * limits, fog). Returns the word the code leaves in t3: the clip flags of the last pair. `in` gives the positions when the caller has changed them (the offset), else NULL. */
+static inline uint32_t fac5_vertices(struct hle_task *t, const struct f3d_vctx *c, unsigned cnt, unsigned src, unsigned dst, const struct f3d_vin *pos)
+{
+    unsigned tot = (cnt + 1) & ~1u, i, k;
+    int fog = (c->geom & F3D_G_FOG) != 0;
+    struct f3d_vin in[64];
+    struct f3d_vtx out[64];
+    if (!pos) {
+        memset(in, 0, sizeof(in[0]) * tot);
+        for (i = 0; i < tot; i++) {
+            in[i].x = (int16_t)hle_dm16(t, src + 8 * i);
+            in[i].y = (int16_t)hle_dm16(t, src + 8 * i + 2);
+            in[i].z = (int16_t)hle_dm16(t, src + 8 * i + 4);
+        }
+        pos = in;
+    }
+    f3d_vtx_xform(c, pos, tot, out);
+    for (i = 0; i < tot; i++) {
+        unsigned a = dst + 40 * i;
+        if (i < cnt) {
+            for (k = 0; k < 4; k++) {
+                hle_st16(t, a + 2 * k, (uint16_t)out[i].cx[k]);
+                hle_st16(t, a + 8 + 2 * k, out[i].cf[k]);
+            }
+            hle_st16(t, a + 24, (uint16_t)out[i].sx);
+            hle_st16(t, a + 26, (uint16_t)out[i].sy);
+            hle_st16(t, a + 28, (uint16_t)out[i].sz);
+            hle_st16(t, a + 30, out[i].szf);
+            hle_st16(t, a + 32, (uint16_t)out[i].rwi);
+            hle_st16(t, a + 34, out[i].rwf);
+            hle_st16(t, a + 36, out[i].flags);
+            if (i & 1)                                  /* (the pair's word store at +76: the first vertex's flags land in the second record's padding) */
+                hle_st16(t, a + 38, out[i - 1].flags);
+        }
+        if (fog)
+            hle_st8(t, a + 19, out[i].col[3]);
+    }
+    return (out[tot - 2].flags & 0x7070u) | ((uint32_t)(out[tot - 1].flags & 0x7070u) << 16);
 }
 
 /* the command's bytes to the output buffer at s0 */
