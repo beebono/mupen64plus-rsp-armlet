@@ -564,3 +564,24 @@ leave-one-out derivations, 19 mutants and 877 shortcut pairs. `DERIVE_TOOL_VERSI
 
 **2026-11-28, later.** `rej_flags` bit 7 (`REJ_T208`, F3DEX.Rej 2.07 / 2.08: [ucode-rej.md](ucode-rej.md) section 14) is voted like bits 0 .. 3, over the triangle setup (`REJ_BITS`, `rej_bits[]`); 62 references in step,
 C = Python (1481 shortcut pairs, 19 mutants). F3DLX 1.22's `flat_a` and F3DTEX/A's commands are not derived ([native-f3dex.md](native-f3dex.md) section 11). `DERIVE_TOOL_VERSION` 8.
+
+## The latch-path texts registered (2026-11-30)
+
+The retail sweep of 2026-11-30 ([ucode-coverage.md](ucode-coverage.md)) left about twenty titles whose text had no table entry: the probe derived it, the validator latched it during the run, and the first launch
+spent part of its time on the JIT. Their records are in the tables now, as the derivation gives them (`derive_build.py derive`; the hand-written record equals the derived one field by field, `validate`):
+
+| text | record | derivation | what it is |
+|---|---|---|---|
+| `d25fb2fcc0f08fbd` Fast3D 2.0D (Shadows of the Empire, Europe / Japan) | `l_soe` | EXACT, `l_wr` | Wave Race's text with the reject and G_CULLDL masks 0x7030 |
+| `4ac10a4f7dcc7144` Fast3D 2.0D (Cruis'n USA, Europe) | `l_cu` | EXACT, `l_sm64` + `l_wg` | SM64's text with G_CULLDL mask 0x7070 |
+| `efe4b8f339a9ebae` F3DEX.NoN 1.23 (Donald Duck, Rayman 2, AeroGauge, FIFA 99, Quake II) | `l_b_non123` | EXACT, `l_b_123` + `l_b_non122` | 1.23 with the near-plane code of the NoN builds (three handlers 0x20 higher) |
+| `85b6239fe453f5ae` F3DEX.NoN fifo 2.04 (California Speed, CyberTiger, Monster Truck Madness 64) | `l_b_ex2_204n` | EXACT, `l_b_ex2_204` | 2.04 with the NoN reject mask |
+| `394d5569f5a0772c` F3DEX.NoN xbus 2.08 (NBA Courtside 2) | `l_b_ex2_208n_xbus` (a second id) | EXACT | the text Excitebike 64 loads, here a task's own |
+| `327950b53ebee4ca` F3DEX xbus 2.05 (Triple Play 2000) | `l_b_ex2_205_xbus` | NEAR, `l_b_ex2_208n_xbus` + `l_b_ex2_205n` | 2.05's flags (`clip204`, `zex`, `bz_z`) on the xbus layout |
+| `65ad6e1a2bf9e9ff` F3DEX.NoN xbus 2.06 (Command & Conquer) | `l_b_ex2_206n_xbus` | NEAR, `l_b_ex2_208n_xbus` + `l_b_ex2_206` | 2.06's flags, the NoN mask |
+| `cbe9a9f21ad75f27` F3DEX xbus 2.07 (Lode Runner 3-D, Fox Sports College Hoops '99) | `l_b_ex2_207_xbus` | NEAR, `l_b_ex2_208n_xbus` | |
+| `9332f30c0d47063c` F3DLX.Rej fifo 2.08 (NBA Showtime, Space Invaders, Mario Party 3), load key `822bfbd0cb59dfce` (Fighter Destiny 2, Perfect Striker 2 and the other F3DEX 2.08 games load it) | `l_b_rej_lx208` | EXACT, `l_b_rej_205` + `l_b_rej_xbus` | 2.05's state behind the 2.08 front; the light scale in lane 3 (`l_lay_rej_lx208`), which the data image decides |
+| `b23214efdc73f094` F3DLX.Rej xbus 2.07, load key `5217c08479d817d3` (College Hoops loads it) | `l_b_rej_xbus207` | NEAR, `l_b_rej_xbus` | the xbus 2.08 state behind the older front |
+
+The NEAR verdicts are one word of the reference's start-up without a counterpart. The dead ranges are the primary reference's, checked by the poison runs; Command & Conquer's entry also has those of the
+S2DEX xbus 2.06 text its tasks end in. Gates: [testing.md](testing.md), last section. The dumps are in `test-output/derive/dumps/latch-1130/` (ten games, `UDUMP_LOADS=1`).

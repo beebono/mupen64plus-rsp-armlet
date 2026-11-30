@@ -1,7 +1,27 @@
 # Native coverage of the graphics tasks: a recount on 64 games
 
-**A record of October and early November 2026, not the current state.** "Today" below is the day of each recount. Since the last one the remaining families got front-ends (Sprite2D, the 1.x Rej / L3DEX line, ZSortp,
-T3DUX, Factor 5, Boss Game); the retail sweep's state is kept in pow2's `docs/game-coverage.md`: 477 of 481 titles on the native path, four small custom microcodes left on the JIT. A new recount has not been run.
+**The retail sweep of 2026-11-30** (arMLEt f656aae; 484 titles, one ROM a title, 30 s from boot on the desktop, `GfxMode=hle`, `GfxProbe=on`, a fresh probe cache per title; data in the workspace's
+`resources/test-outputs/ucode-full-sweep-2026-11-30/`, method as `ucode-full-sweep/README.md`):
+
+| | 2026-10-31 | 2026-11-30 |
+|---|---|---|
+| titles with graphics tasks | 481 | 481 |
+| on registered builds | 296 | 454 |
+| through a latch within the 30 s | 69 | 5 |
+| latch pending or late (some tasks on the JIT in the first 30 s) | 18 | 22 |
+| partial | 38 | 0 |
+| not covered | 57 | 0 |
+| text changes per task | 3 | 0 |
+
+Of 459 776 graphics tasks 97.7 % ran natively; 440 titles at 99 % or more, 6 between 90 and 99 %, 9 between 50 and 90 %, 11 under 50 %. The 20 under 90 % are all on derived builds (no table entry: the probe passes and
+the validator latches them during the run), so their first launch spends part of its 30 s on the JIT. Run again for 150 s and then launched a second time with the cache kept, the 24 titles under 97 % reach 91 to 99 %
+(20 of them 96 % or more; Kakutou Denshou / Fighter Destiny 2 91 %, Perfect Striker 2 94 %): `cov2/` there. Among them both Shadows of the Empire ROMs (`d25fb2fc`, a Fast3D 2.0D text with no entry of its own), NBA
+Showtime, NBA Courtside 2, Cruis'n USA (Europe), Command & Conquer.
+
+**After the sweep** those texts were given table entries (eleven, [ucode-derive.md](ucode-derive.md), last section): the 24 titles run all but their first task natively from the first launch
+(30 s each, a fresh cache, no probe started), and every text the sweep's probe was started for has an entry.
+
+**The rest of this page is a record of October and early November 2026.** "Today" below is the day of each recount.
 
 How much of the graphics RSP work does the task-level native path (`GfxMode = hle`, [design.md](design.md#task-level-native-path)) take today, and what is left on the JIT? This is a recount on
 `devel` 91d3e2e (the F3DEX2 2.03 entry already unregistered) with a per-ucode counter added for it (`src/ustats.c`, `ARMLET_UCODE_STATS=<file>`; no effect when unset). It replaces the guess that

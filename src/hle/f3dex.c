@@ -1447,6 +1447,9 @@ static const struct f3dex1_build l_b_non122 = { .fx = { 0x7030, 1, 0, &f3dex_lay
 static const struct f3dex1_build l_b_123 = { .fx = { 0x7070, 0, 0, &f3dex_lay_std },                 /* F3DEX 1.23 */
     .pc = { 0x058, 0x09c, 0x54c, 0x6c8, 0x3a0, 0x6d8, 0xf8c, 0x2f0, 0x1dc, 0x32c, 0x348, 0x340, 0, 0, 0x318, 0x308, 0x2d0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0x2b0, 0x1b4 },
     .culldl_off = 0, .load_key = 0x5e166557ca542f4cull };
+static const struct f3dex1_build l_b_non123 = { .fx = { 0x7030, 1, 0, &f3dex_lay_std },                 /* F3DEX.NoN 1.23 (the derivation's record, EXACT) */
+    .pc = { 0x058, 0x09c, 0x56c, 0x6e8, 0x3a0, 0x6f8, 0xf8c, 0x2f0, 0x1dc, 0x32c, 0x348, 0x340, 0, 0, 0x318, 0x308, 0x2d0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0x2b0, 0x1b4 },
+    .culldl_off = 0, .load_key = 0x2eb76226bf80a3d4ull };
 static const struct f3dex1_build l_b_lx123 = { .fx = { 0x7070, 0, 1, &f3dex_lay_std },                 /* F3DLX 1.23 */
     .pc = { 0x058, 0x09c, 0x578, 0x6f4, 0x3b0, 0x704, 0xf80, 0x2e8, 0x1d4, 0x324, 0x340, 0x338, 0, 0, 0x310, 0x300, 0x2c8, 0x26c, 0x264, 0x240, 0x228, 0x1f4, 0x2a8, 0x1ac },
     .culldl_off = 0, .load_key = 0x6b7f51fed2105fb1ull };
@@ -1550,6 +1553,7 @@ static const struct hle_dead_range l_dead[] = { F1_DEAD_RANGES };
 U(l_bk, 0x208a567e9aead5eaull, "F3DEX 1.21 (Banjo-Kazooie, Glover, Bomberman Hero, Quest 64)", l_b_121);
 U(l_sf, 0xfd5a31ccf6d40b62ull, "F3DEX.NoN 1.22 (Star Fox 64, Quake, Wetrix)", l_b_non122);
 U(l_ts_ex, 0x047252e810e35d56ull, "F3DEX 1.23 (Toy Story 2, Earthworm Jim 3D, Mystical Ninja, SpaceStation, Pokemon Puzzle League)", l_b_123);
+U(l_non123, 0xefe4b8f339a9ebaeull, "F3DEX.NoN 1.23 (Donald Duck, Rayman 2, AeroGauge, FIFA 99, Quake II)", l_b_non123);
 /* F3DTEX/A 1.23: F3DEX 1.23 without G_CULLDL, with two texture-load commands in the cells of 0xb5 and 0xbe (docs/native-f3dex.md). The head of the output buffer is live: K1_TEXA sends bytes of it unwritten */
 static const struct f3dex1_build l_b_tex123 = { .fx = { 0x7070, 0, 0, &f3dex_lay_std },
     .pc = { 0x058, 0x09c, 0x5ac, 0x728, 0x400, 0x738, 0xf8c, 0x2d0, 0x1dc, 0x30c, 0x328, 0x320, 0, 0, 0x2f8, 0x2e8, 0x2b0, 0x274, 0x26c, 0x248, 0x230, 0x1fc, 0, 0x1b4 },

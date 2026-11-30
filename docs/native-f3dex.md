@@ -57,6 +57,7 @@ Builds (ids as gfx_ucode.c logs them) and the games they were run with:
 |---|---|
 | F3DEX 1.21 `208a567e9aead5ea` | Banjo-Kazooie, Glover, Bomberman Hero |
 | F3DEX.NoN 1.22 `fd5a31ccf6d40b62` | Star Fox 64, Quake, Wetrix |
+| F3DEX.NoN 1.23 `efe4b8f339a9ebae` (2026-11-30: the derivation's record, `l_b_non123`) | Donald Duck, Rayman 2, AeroGauge, FIFA 99, Quake II |
 | F3DEX 1.23 `047252e810e35d56`, `208a567e9aead5ea`, `047252e810e35d56` | Toy Story 2 (2D), Earthworm Jim 3D, Mystical Ninja, SpaceStation Silicon Valley; Quest 64; Pokemon Puzzle League |
 | F3DLX 1.23 `7502cfb7098eeffb` | Toy Story 2 (3D), A Bug's Life |
 | F3DEX 0.95 `34dad67335a54cda` | Mario Kart 64 |

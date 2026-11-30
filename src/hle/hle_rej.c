@@ -176,6 +176,27 @@ static const struct f3dex2_build l_b_ex2_208_xbus = {
     .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc58, .culldl = 0xc18, .branchz = 0xc40, .reject_mask = 0x7070, .lay = &l_lay_ex2_xbus, .load_key = 0xd15dd881de3ea96bull };
 HLE_UCODE(l_ex2_xbus_a986) = { .id = 0xa9864f29d85ed52cull, .name = "F3DEX xbus 2.08 (Ms. Pac-Man Maze Madness, WWF No Mercy, WCW Mayhem, NBA Live 2000, South Park Rally)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK,
     .fam_data = &l_b_ex2_208_xbus, .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+/* The other xbus texts of the retail sweep, registered like the one above (the derivation's records against the loaded 2.08 text: EXACT for the first, which is that text as a task's own, NEAR for the rest by
+ * one word of the start-up): F3DEX.NoN xbus 2.08, F3DEX xbus 2.05 (2.05's flags), F3DEX.NoN xbus 2.06 (2.06's), F3DEX xbus 2.07 */
+HLE_UCODE(l_ex2_xbus_394d) = { .id = 0x394d5569f5a0772cull, .name = "F3DEX.NoN xbus 2.08 (NBA Courtside 2)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_ex2_208n_xbus,
+    .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+static const struct f3dex2_build l_b_ex2_205_xbus = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x784, .tri2 = 0x77c, .vtx = 0x4c0,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc44, .culldl = 0xc04, .branchz = 0xc2c, .clip204 = 1, .zex = 1, .bz_z = 1, .reject_mask = 0x7070, .lay = &l_lay_ex2_xbus, .load_key = 0x0436e02cf10b1385ull };
+HLE_UCODE(l_ex2_xbus_3279) = { .id = 0x327950b53ebee4caull, .name = "F3DEX xbus 2.05 (Triple Play 2000)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_ex2_205_xbus,
+    .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+static const struct f3dex2_build l_b_ex2_206n_xbus = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x78c, .tri2 = 0x784, .vtx = 0x4c8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc4c, .culldl = 0xc0c, .branchz = 0xc34, .zex = 1, .bz_z = 1, .reject_mask = 0x70b0, .lay = &l_lay_ex2_xbus, .load_key = 0x3b3203f361378098ull };
+/* (its tasks end in the S2DEX xbus 2.06 text they load: that build's state and buffers are dead too, hle_s2dex2.c) */
+static const struct hle_dead_range l_dead_ex2_xbus_s2[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 }, { 0x418, 0xf90 } };
+HLE_UCODE(l_ex2_xbus_65ad) = { .id = 0x65ad6e1a2bf9e9ffull, .name = "F3DEX.NoN xbus 2.06 (Command & Conquer)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_ex2_206n_xbus,
+    .dead = l_dead_ex2_xbus_s2, .n_dead = F3DEX2_N_DEAD_OUT + 2 };
+static const struct f3dex2_build l_b_ex2_207_xbus = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x78c, .tri2 = 0x784, .vtx = 0x4c8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc50, .culldl = 0xc10, .branchz = 0xc38, .reject_mask = 0x7070, .lay = &l_lay_ex2_xbus, .load_key = 0xc9e9423c65659950ull };
+HLE_UCODE(l_ex2_xbus_cbe9) = { .id = 0xcbe9a9f21ad75f27ull, .name = "F3DEX xbus 2.07 (Lode Runner 3-D, Fox Sports College Hoops '99)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_ex2_207_xbus,
+    .dead = l_dead_ex2_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
 #if REJ_FZX      /* F-Zero X's texts (docs/ucode-rej.md, section 9); 0 leaves them on the JIT */
 /* F-Zero X's first text, F3DEX 2.03 (key d02467ac...): the F3DEX2 front-end's own vertex, triangle and clipping code with the 2.04 generation's pcs (docs/ucode-f3dex2-dialects.md, section 1); the G_LOAD_UCODE it ends with loads the F3DFLX.Rej text */
@@ -212,6 +233,12 @@ static const uint16_t l_ext_fifo208[][2] = { { 0x4cc, K_REJ_VTX }, { 0x748, K_RE
 static const struct f3dex2_build l_b_rej_207 = { REJ_FIFO_FRONT, .load_key = 0x7fbb10a9e6044dd5ull, .lay = &l_lay_rej_fifo207, .ext = l_ext_fifo207, .ext_cmd = rej_ext_cmd };
 static const struct f3dex2_build l_b_rej_208 = { .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200,
     .load_key = 0x5553af6c0f764964ull, .lay = &l_lay_rej_fifo207, .ext = l_ext_fifo208, .ext_cmd = rej_ext_cmd };
+/* F3DLX.Rej fifo 2.08 (the derivation's record, EXACT from 2.05: its state behind the 2.08 front, the light scale in lane 3) and F3DLX.Rej xbus 2.07 (NEAR from the xbus 2.08 text: its state behind the older front) */
+static const uint16_t l_ext_lx208[][2] = { { 0x4cc, K_REJ_VTX }, { 0x774, K_REJ_TRI1 }, { 0x778, K_REJ_TRI2 }, { 0xc50, K_REJ_MODVTX }, { 0xc14, K_REJ_CULLDL }, { 0xc38, K_REJ_BRANCHZ }, { 0x1c0, K_REJ_DMAIO }, { 0xffff, 0 } };
+static const struct f3dex2_build l_b_rej_lx208 = { .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200,
+    .load_key = 0x822bfbd0cb59dfceull, .lay = &l_lay_rej_lx208, .ext = l_ext_lx208, .ext_cmd = rej_ext_cmd };
+static const uint16_t l_ext_xbus207[][2] = { { 0x49c, K_REJ_VTX }, { 0x744, K_REJ_TRI1 }, { 0x748, K_REJ_TRI2 }, { 0xc20, K_REJ_MODVTX }, { 0xbe4, K_REJ_CULLDL }, { 0xc08, K_REJ_BRANCHZ }, { 0x1b8, K_REJ_DMAIO }, { 0xffff, 0 } };
+static const struct f3dex2_build l_b_rej_xbus207 = { REJ_FIFO_FRONT, .load_key = 0x5217c08479d817d3ull, .lay = &l_lay_rej_xbus, .ext = l_ext_xbus207, .ext_cmd = rej_ext_cmd };
 #if REJ_FZX
 /* F-Zero X's F3DFLX.Rej fifo 2.03F (the text the 2.03 F3DEX text loads) */
 static const struct f3dex2_build l_b_rej_flx = { REJ_FIFO_FRONT, .load_key = 0xf48949acd3c468d8ull, .lay = &l_lay_rej_flx, .ext = l_ext_flx, .ext_cmd = rej_ext_cmd };
@@ -230,6 +257,7 @@ HLE_UCODE(l_rej_7de8) = { .id = 0x7de803fdbd8fb8b0ull, .name = "F3DLX.Rej fifo 2
 static const struct hle_dead_range l_dead_rej_205[] = { { 0x910, 0xfb8 }, { 0xfc8, 0xfcc }, { 0x203, 0x204 }, { 0x207, 0x208 }, { 0x21b, 0x21c }, { 0x21f, 0x220 }, { 0x233, 0x234 }, { 0x237, 0x238 }, { 0x24b, 0x24c }, { 0x24f, 0x250 },
     { 0x263, 0x264 }, { 0x267, 0x268 }, { 0x27b, 0x27c }, { 0x27f, 0x280 }, { 0x293, 0x294 }, { 0x297, 0x298 }, { 0x2ab, 0x2ac }, { 0x2af, 0x2b0 }, { 0x2c3, 0x2c4 }, { 0x2c7, 0x2c8 } };
 HLE_UCODE(l_rej_36a7) = { .id = 0x36a7d41b9a40a4abull, .name = "F3DLX.Rej fifo 2.05 (Mario Party, All-Star Baseball 2000 / 2001; loaded by the F3DEX.NoN 2.05 / 2.06 games)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_205, .ring_off = 0xfe8, .dead = l_dead_rej_205, .n_dead = sizeof(l_dead_rej_205) / sizeof(l_dead_rej_205[0]) };
+HLE_UCODE(l_rej_9332) = { .id = 0x9332f30c0d47063cull, .name = "F3DLX.Rej fifo 2.08 (NBA Showtime, Space Invaders, Mario Party 3; loaded by the F3DEX 2.08 games)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_lx208, .ring_off = 0xfe8, .dead = l_dead_rej_205, .n_dead = sizeof(l_dead_rej_205) / sizeof(l_dead_rej_205[0]) };
 HLE_UCODE(l_rej_9512) = { .id = 0x95129dc7d307dd43ull, .name = "F3DEX.Rej fifo 2.06 (Resident Evil 2)", .fam = &f3dex2_fam, .fam_data = &l_b_rej_206, .ring_off = 0xfe8, .dead = l_dead_rej_203, .n_dead = 2 };
 /* (Super Bowling's tasks load F3DEX 2.07 / 2.08 and come back: the clipper's polygon lists of that text) */
 static const struct hle_dead_range l_dead_rej_207[] = { { 0x3d0, 0x3f8 }, { 0x910, 0xfb8 }, { 0xfc8, 0xfcc }, { 0x203, 0x204 }, { 0x207, 0x208 }, { 0x21b, 0x21c }, { 0x21f, 0x220 }, { 0x233, 0x234 }, { 0x237, 0x238 }, { 0x24b, 0x24c }, { 0x24f, 0x250 },
@@ -245,6 +273,8 @@ HLE_UCODE(l_rej_c750) = { .id = 0xc750be26762c28b0ull, .name = "F3DFLX.Rej fifo 
  * text's dead ranges too (the clipper's polygon lists, the new vertices; the equivalence shim masks by the ucode a task starts with) */
 static const struct hle_dead_range l_dead_rej_xbus[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 } };
 HLE_UCODE(l_rej_8b0a) = { .id = 0x8b0a3e3240821457ull, .name = "F3DLX.Rej xbus 2.08 (Excitebike 64)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_rej_xbus,
+    .dead = l_dead_rej_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+HLE_UCODE(l_rej_b232) = { .id = 0xb23214efdc73f094ull, .name = "F3DLX.Rej xbus 2.07 (loaded by Fox Sports College Hoops '99)", .fam = &f3dex2_fam, .flags = HLE_F_XBUS_OK, .fam_data = &l_b_rej_xbus207,
     .dead = l_dead_rej_xbus, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
 
 #endif

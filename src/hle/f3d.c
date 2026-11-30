@@ -1218,6 +1218,14 @@ static const struct f3d_build l_bc = { .lay = &f3d_layout_a,
 static const struct f3d_build l_wr = { .lay = &f3d_layout_wr,
     .pc = { 0x064, 0x09c, 0x7e0, 0x43c, 0x5b8, 0x5c8, 0x788, 0x278, 0x1fc, 0x3e0, 0x3e4, 0x3d8, 0x3d0, 0x3b8, 0x3a8, 0x388, 0x32c, 0x324, 0x300, 0x2e8, 0x2b0, 0x36c, 0 },
     .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 8, .vtx_wr = 1, .gp_end = 1, .tri_wr = 1, .popmtx_stale = 1, .load_key = 0x923f0d2666ac9355ull };
+/* Shadows of the Empire (Europe, Japan; 2.0D): Wave Race's text with the reject and G_CULLDL masks 0x7030 (the derivation's record, EXACT) */
+static const struct f3d_build l_soe = { .lay = &f3d_layout_wr,
+    .pc = { 0x064, 0x09c, 0x7e0, 0x43c, 0x5b8, 0x5c8, 0x788, 0x278, 0x1fc, 0x3e0, 0x3e4, 0x3d8, 0x3d0, 0x3b8, 0x3a8, 0x388, 0x32c, 0x324, 0x300, 0x2e8, 0x2b0, 0x36c, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7030, .culldl_mask = 0x7030, .vptr_mul = 8, .vtx_wr = 1, .gp_end = 1, .tri_wr = 1, .popmtx_stale = 1, .load_key = 0x3c09e51ffc4d3ad5ull };
+/* Cruis'n USA (Europe; 2.0D): SM64's text with G_CULLDL mask 0x7070 (the derivation's record, EXACT) */
+static const struct f3d_build l_cu = { .lay = &f3d_layout_a,
+    .pc = { 0x060, 0x0a8, 0x780, 0x3dc, 0x558, 0x568, 0x734, 0x20c, 0, 0x380, 0x384, 0x378, 0x370, 0x358, 0x348, 0x328, 0x2cc, 0x2c4, 0x2a0, 0x288, 0x250, 0x30c, 0 },
+    .clip_mask = 0x4343, .reject_mask = 0x7070, .culldl_mask = 0x7070, .vptr_mul = 4, .load_key = 0x86e341bb1c10638aull };
 /* Mischief Makers (2.0H): Tetrisphere's code with the XBUS transport (the RDP reads the ring in DMEM; docs/ucode-f3d.md 10.6 4.4); the RDPHALF ops are one opcode higher (0xb2 .. 0xb4, 0xb1 is a no-op)
  * and there is no G_PERSPNORMALIZE (the perspective norm is G_MOVEWORD index 0x0e) */
 static const struct f3d_build l_mm = { .lay = &f3d_layout_h,
@@ -1318,6 +1326,8 @@ F3D_UCODE(l_f3d_pw, 0x3e9b9c3a6ebde1e0ull, "Fast3D 2.0D (Pilotwings 64)", l_pw, 
 /* the lists stay in RDRAM for the CPU to hand over: compared as RDRAM the task wrote, no ring */
 F3D_UCODE_R(l_f3d_bc, 0x2f411927a2df64a8ull, "Fast3D 2.0D (Blast Corps' level select; lists kept in RDRAM)", l_bc, l_dead_sm64, 0);
 F3D_UCODE_R(l_f3d_wr, 0xfb483893c5b0ad3dull, "Fast3D 2.0D (Wave Race 64)", l_wr, l_dead_wr, 0xfe8, .rdp_cmd_size = f3d_wr_cmd_size);
+F3D_UCODE_R(l_f3d_soe, 0xd25fb2fcc0f08fbdull, "Fast3D 2.0D (Shadows of the Empire, Europe / Japan)", l_soe, l_dead_wr, 0xfe8, .rdp_cmd_size = f3d_wr_cmd_size);
+F3D_UCODE(l_f3d_cu, 0x4ac10a4f7dcc7144ull, "Fast3D 2.0D (Cruis'n USA, Europe)", l_cu, l_dead_sm64);
 /* the lists go through a ring in DMEM (no ring in RDRAM) */
 F3D_UCODE_R(l_f3d_mm, 0x4212d63f6e483348ull, "Fast3D 2.0H (Mischief Makers, War Gods; XBUS)", l_mm, l_dead_tt, 0, .flags = HLE_F_XBUS_OK);
 F3D_UCODE_R(l_f3d_ki, 0xbf9b120728efbf0aull, "Fast3D 2.0D (Killer Instinct Gold, Mortal Kombat Trilogy; XBUS)", l_ki, l_dead_sm64, 0, .flags = HLE_F_XBUS_OK);

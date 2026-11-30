@@ -294,3 +294,10 @@ the edge setup, `REJ_T208`:
 There is still no clamp on the gradients. The other 16 changed words read the same constants from their new lanes. **The lighting is the xbus 2.08 text's word for word** (section 6.1; the setup's scale in
 lane 3, `light_scale` 0x1c6), so these two light (`no_lit` is 2.06's alone); Super Bowling lights two thirds of its Rej tasks. Its tasks also load F3DEX 2.07 / 2.08 and come back, which leaves that text's
 clip lists at 0x3d0 .. 0x3f8: dead here (`l_dead_rej_207`, with the light slots' padding bytes; `ARMLET_DMEM_POISON`). The derivation votes the bit like the others (bit 7, owned by the triangle setup).
+
+## 14. F3DLX.Rej fifo 2.08 and F3DLX.Rej xbus 2.07 (2026-11-30)
+
+Two more records from the derivation ([ucode-derive.md](ucode-derive.md), last section), no new code. **F3DLX.Rej fifo 2.08** (`9332f30c0d47063c`; load key `822bfbd0cb59dfce`, the text the F3DEX 2.08 games load):
+2.05's vertex and triangle code and state behind the 2.08 front (head 0x194, the handlers 8 bytes further on), with the light setup's scale in lane 3 like the other 2.08 texts (`l_lay_rej_lx208`).
+**F3DLX.Rej xbus 2.07** (`b23214efdc73f094`; load key `5217c08479d817d3`, loaded by Fox Sports College Hoops '99's F3DEX xbus 2.07): the xbus 2.08 text's state (`l_lay_rej_xbus`) behind the older front (head 0x18c).
+The F3DEX2 xbus texts that host them (`l_b_ex2_205_xbus`, `l_b_ex2_206n_xbus`, `l_b_ex2_207_xbus`, and NBA Courtside 2's id of `l_b_ex2_208n_xbus`) are next to the Excitebike 64 text in `hle_rej.c`.

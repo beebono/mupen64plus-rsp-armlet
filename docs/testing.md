@@ -1772,3 +1772,24 @@ So the two games that were short of full speed on the JIT are at it, or nearly, 
 
 Not checked: texture generation and a yield (both decline; neither occurred in 31 548 tasks); play beyond what the built-in script reaches (Saint Andrews' first tee, Pachinko's hall, Morita Shougi's and Tetris 64's
 menus and demo); the rg35xxsp and the duolite.
+
+## The latch-path texts of the retail sweep registered (2026-11-30; docs/ucode-derive.md, last section)
+
+Eleven table entries for the texts that the sweep of 2026-11-30 ran only through the probe and the latch: records, two dead-range tables and one layout, no new code in a front-end. `l_soe` and `l_cu` (Fast3D 2.0D),
+`l_b_non123` (F3DEX.NoN 1.23), `l_b_ex2_204n` (F3DEX.NoN 2.04), `l_b_ex2_205_xbus`, `l_b_ex2_206n_xbus`, `l_b_ex2_207_xbus` and a second id for `l_b_ex2_208n_xbus` (the F3DEX2 xbus texts), `l_b_rej_lx208`
+(F3DLX.Rej fifo 2.08, as a task's own text and as the one the F3DEX 2.08 games load) and `l_b_rej_xbus207` (F3DLX.Rej xbus 2.07, loaded). Desktop x86_64.
+
+| check | result |
+|---|---|
+| `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_DMEM_POISON=mask` and `armlet`, 3600 frames (hash, state, 6 shots, audio), 20 games | **identical in all four, no verify difference**: Shadows of the Empire (Europe), Cruis'n USA (Europe), Donald Duck: Goin' Quackers, Rayman 2 (Europe), AeroGauge (Europe), FIFA 99 (Europe), Quake II (Europe), California Speed, CyberTiger (Europe), Monster Truck Madness 64 (Europe), NBA Showtime, Space Invaders, Fighter Destiny 2, Perfect Striker 2, Triple Play 2000, NBA Courtside 2, Command & Conquer (Europe), Lode Runner 3-D (Europe), Fox Sports College Hoops '99, Mario Party 3 |
+| Command & Conquer, first run | the hash stream differed from call 98 in the native, poison and default runs (state, shots, audio identical; 2620 verify reports of 68 .. 117 DMEM bytes from 0x418 up): its tasks end in the S2DEX xbus 2.06 text they load, whose state and buffers were not in the entry's dead ranges. With `l_dead_ex2_xbus_s2` (0x418 .. 0xf90 added): identical in all four, 0 verify differences |
+| Cruis'n USA (Europe) | runs that share a save directory take two paths (the game writes its EEPROM in the first run; a later run stalls at a screen, `ref` included: `ref` and `armlet-hle` gave the same 1206 calls as third runs). Each mode from an empty save directory: identical to `ref`, 3380 calls |
+| first launch, 30 s, a fresh probe cache (`tools/ucode_coverage_run.sh`), the 20 games and Shadows of the Empire (Japan), Donald Duck: Quack Attack, Kakutou Denshou, Blast Corps (Europe) | every title all but its first task native (127 of 128 .. 1023 of 1024), no probe started; the sweep had them at 0 to 96 % in their first 30 s |
+| the records against the derivation (`derive_build.py validate`) | no field differs; verdicts without the own record: EXACT, but `l_b_ex2_207_xbus` and `l_b_rej_xbus207` NEAR (one start-up word of the reference without a counterpart) |
+| mutations of the records (one field each, `validate` again) | 11 of 11 caught: `l_soe` reject mask, `l_cu` G_CULLDL mask, `l_b_non123` `non`, `l_b_ex2_204n` reject mask, `l_b_ex2_205_xbus` `pc.vtx`, `l_b_ex2_206n_xbus` `bz_z`, `l_b_ex2_207_xbus` `pc.branchz`, `l_b_rej_lx208` extension table and layout, `l_b_rej_xbus207` extension table and layout |
+| `derive_check.sh`, `derive_c_check.sh`, `armlet-probe-replay --sync` (`derive_refs.c` regenerated: 77 references) | pass; C = Python on 308 texts, 77 leave-one-out derivations, 19 mutants, 1491 shortcut pairs |
+| regression, `ref` against `ARMLET_HLE_VERIFY=1` and the poison run, 3600 frames: Cruis'n Exotica, Super Mario 64, Wave Race 64, Mario Party 2, Excitebike 64, Mario Golf, Buck Bumble, Star Fox 64, Toy Story 2 | identical, 0 verify differences |
+| aarch64 and rg35xxsp builds | clean; not run on a device |
+
+**`derive_check.sh` had failed since Cruis'n Exotica's record** (`l_b_cx`, 2026-11-29: no load key, its own command's cell and the missing G_POPMTX reported as unexplained), and `derive_refs_gen.py` stopped on the
+record without a load key, so `derive_refs.c` was one record behind. `l_b_cx` has its load key now and the two fields are listed as expected differences.

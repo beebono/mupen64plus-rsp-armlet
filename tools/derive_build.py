@@ -275,6 +275,8 @@ EXPECTED = {
     ("l_b_bg", "lay.mw_max"): "the size of the G_MOVEWORD table (16 in BG): a bound in a compare no other build's code shows",
     ("l_b_bg", "lay.no_lit"): "BG's lighting is another kernel (f3dexbg_fx): the tool reports the lighting overlay as different (X) but cannot name the kernel",
     ("l_b_bg", "lay.lit_vtx"): "the same",
+    ("l_b_cx", "pc.mvp"): "Cruis'n Exotica's own command 0xd5 (the block of commands run from DMEM, f3dex2_build.blk = 0x1e8) is in no reference: the derivation maps the opcode's cell to the nearest handler kind it knows (Pokemon Snap's G_SPECIAL_1); a build derived from it would decline there",
+    ("l_b_cx", "f2pcs.popmtx"): "Cruis'n Exotica has no G_POPMTX: 0xd8's cell is the loop head (a no-op), which the hand record writes as 0xffff",
     ("l_b_095", "pc.persp"): "F3DEX 0.95's G_PERSPNORM handler is in no other reference (F3DLX 0.95, the only other build with it, has no dump): no handler to map it from; the front-end of the derived build declines the command. Verdict NONE (32 unexplained words)",
     ("l_b_095", "pc.quad"): "the same for G_QUAD",
     ("l_b_095", "pc.culldl"): "the same for the 0.95 form of G_CULLDL (byte offsets, the last vertex not tested): its code differs from the 1.2x handler",

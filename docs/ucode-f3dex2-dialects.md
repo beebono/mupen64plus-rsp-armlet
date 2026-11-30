@@ -323,3 +323,8 @@ bounds are not the constants, and in a block the commands that move the list pos
 do them with `gp` still set, and no captured block has one. Dead at the end of a task: the standard ranges and 0xfb8 .. 0xfc0 (the second buffer's slack reaches 8 bytes further). Mutations 781 (the block starts at its
 second command) and 782 (the block read 8 bytes further on); results in docs/testing.md.
 
+## 14. F3DEX.NoN fifo 2.04 and the xbus texts of 2.05 / 2.06 / 2.07 (2026-11-30)
+
+Records only ([ucode-derive.md](ucode-derive.md), last section): `l_b_ex2_204n` (`85b6239fe453f5ae`: 2.04 with the NoN reject mask 0x70b0) and, in `hle_rej.c` with the xbus layout, `l_b_ex2_205_xbus`
+(`327950b53ebee4ca`: `clip204`, `zex`, `bz_z`), `l_b_ex2_206n_xbus` (`65ad6e1a2bf9e9ff`: `zex`, `bz_z`, the NoN mask) and `l_b_ex2_207_xbus` (`cbe9a9f21ad75f27`); `394d5569f5a0772c` is the registered F3DEX.NoN
+xbus 2.08 text as a task's own. Command & Conquer's tasks end in the S2DEX xbus 2.06 text they load, so its entry carries that build's dead range (0x418 .. 0xf90) too.

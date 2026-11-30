@@ -2091,3 +2091,8 @@ leave-one-out record equals the hand-written one.
 Not covered: the level select's other text, about one task in a hundred, each with an id of its own (game floats inside the 4 KiB the id covers). It is another image (`1d12f4b31150a7ba` in the dumps: one overlay,
 no overlay table, the code 0x1f8 further on and 0x700 bytes of code this text does not have) and has no build.
 
+## 20. Two more 2.0D records (2026-11-30)
+
+`l_soe` (`d25fb2fcc0f08fbd`, Shadows of the Empire's European and Japanese ROMs) is Wave Race's text with the reject and G_CULLDL masks 0x7030: the 5-scaled vertex index, the quad of op 0xb5, the shade block by the
+geometry bits and the buffers 0x280 further up are all Wave Race's (`f3d_layout_wr`, `l_dead_wr`, `f3d_wr_cmd_size`). `l_cu` (`4ac10a4f7dcc7144`, Cruis'n USA's European ROM) is SM64's text with G_CULLDL mask
+0x7070. Both derive EXACT and ran through the latch until now ([ucode-derive.md](ucode-derive.md), last section; gates in [testing.md](testing.md), last section).

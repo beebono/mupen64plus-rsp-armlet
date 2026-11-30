@@ -27,7 +27,7 @@ static const struct f2_pcs l_pcs_cx = { .dl = 0x000, .texture = 0x028, .texrect 
 static const struct f3dex2_build l_b_cx = {
     .head = 0x194, .copy = 0x27c, .sync = 0x280, .segcopy = 0x28c, .ef = 0x2ac, .ed = 0x2b8, .tri1 = 0x834, .tri2 = 0x82c, .vtx = 0x568,
     .mtx = 0x0c4, .geom = 0x244, .enddl = 0x258, .half2 = 0x26c, .modvtx = 0xcf8, .culldl = 0xcb8, .branchz = 0xce0, .reject_mask = 0x7070, .lay = &l_lay_cx, .pcs = &l_pcs_cx,
-    .blk = 0x1e8, .blk_end = 0xa50 };
+    .blk = 0x1e8, .blk_end = 0xa50, .load_key = 0x7cd0ff938bd03cb7ull };
 static const struct hle_dead_range l_dead_cx[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 } };
 HLE_UCODE(l_ex2_cx) = { .id = 0x483b2d21de556d52ull, .name = "F3DEX 2.08 (Cruis'n Exotica)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_cx,
     .ring_off = 0xfe8, .dead = l_dead_cx, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
@@ -50,6 +50,11 @@ static const struct f3dex2_build l_b_ex2_204h = {
 static const struct hle_dead_range l_dead_204[] = { F3DEX2_DEAD_RANGES, { 0x6e0, 0x800 } };
 HLE_UCODE(l_ex2_5dce) = { .id = 0x6635562b2dde31aeull, .name = "F3DEX 2.04 (Buck Bumble, Cruis'n World)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_ex2_204,
     .ring_off = 0xfe8, .dead = l_dead_204, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+/* F3DEX.NoN 2.04: 2.04's record with the NoN reject mask (the derivation's, EXACT) */
+static const struct f3dex2_build l_b_ex2_204n = {
+    .head = 0x18c, .copy = 0x208, .sync = 0x20c, .segcopy = 0x218, .ef = 0x238, .ed = 0x244, .tri1 = 0x794, .tri2 = 0x78c, .vtx = 0x4e8,
+    .mtx = 0x0f0, .geom = 0x1d0, .enddl = 0x1e4, .half2 = 0x1f8, .modvtx = 0xc54, .culldl = 0xc14, .branchz = 0xc3c, .zex = 1, .gen204 = 1, .clip204 = 1, .reject_mask = 0x70b0, .load_key = 0xea85615596620796ull };
+HLE_UCODE(l_ex2_85b6) = { .id = 0x85b6239fe453f5aeull, .name = "F3DEX.NoN 2.04 (California Speed, CyberTiger, Monster Truck Madness 64)", .fam = &f3dex2_fam, .fam_data = &l_b_ex2_204n, F3DEX2_DEAD };
 /* Kirby 64's tasks load S2DEX in the middle (G_LOAD_UCODE, docs/ucode-f3dex2-dialects.md section 5.6) and end with whatever DMEM the last build left: the S2DEX display list buffer and RDP output buffers are dead too
  * (the ranges of hle_s2dex2.c). The equivalence shim masks by the ucode a task starts with, so they are in this entry; Super Smash Bros., which shares the text, has them dead as well (the data segment of the next task
  * covers them, as in every build). */
