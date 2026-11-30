@@ -1689,3 +1689,9 @@ With the default, 9000 frames on the desktop: Naboo 6 of 6 pictures identical to
 | desktop, 9000 frames against `ref` | 3 of 6 pictures identical; the others differ in 0.12 %, 22 % and 1.7 % of the pixels: the noise of a dithered hologram (another random sequence once the command stream differs) and, in the title's terrain, a few thin slivers along a ridge where patches overlap (the order) |
 | rgdsplus, 3000 frames | RSP time 9977 / 9987 ms against 11821 / 11796 ms on the JIT (15.5 % less); 5 of 6 pictures identical, the title's terrain differs in 206 pixels (0.12 %) |
 
+**The patches' order and the slivers (2026-11-30).** The order is the microcode's now, read from overlays 28 and 32: a sorted, doubly linked list keyed on (the sum of the corners' screen z) x DMEM[0x74] (a third), the
+cells' triangles put in row by row, the edge options' after them with the walks' tests always true (the register that holds the direction bit is reused as a pointer by then), and drawn from the head; a quad's two
+triangles by the integer screen z of its second and third corners. With both orders right the remaining differences were four 3 x 3 patches of the sampled task whose far edge option averaged the heights into a point
+outside the grid (armN64's `{ 7, 9, 8 }`; the edge's middle is `{ 7, 9, 6 }`). Now: the sampled task's 732 triangles are the microcode's bytes in its order; of the 191 captures 10 differ in the RDP stream (the bit-12
+triangles' fractions, as before the patches); 9000 frames on the desktop give 6 of 6 pictures identical to `ref` with 3391 of 3392 tasks native; `--bench 5` on 28 tasks 7.3 ms against 19.7 ms on the JIT.
+

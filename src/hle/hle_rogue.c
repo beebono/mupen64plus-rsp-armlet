@@ -271,7 +271,7 @@ static int rogue_vtx(struct rogue *f, uint32_t w0, uint32_t w1)
  * point and add two triangles, weights pull points towards such an average; the grid's vertices (x and z stepped, y the height plus a base) go through the vertex command's transform
  * into the records from 0x670, get the colours and the texture coordinates of a regular lattice (scaled as a triangle command's), and the triangles are drawn back to front by their mean
  * screen depth. What the microcode leaves in DMEM besides the records (its scratch tables, the colour table entries it uses) is not reproduced. */
-static void rg_havg(uint16_t *d, int a, int b, int to) { d[to] = (uint16_t)(int16_t)(((int16_t)d[a] + (int16_t)d[b]) / 2); }
+static void rg_havg(uint16_t *d, int a, int b, int to) { d[to] = (uint16_t)(int16_t)(((int16_t)d[a] + (int16_t)d[b]) >> 1); }
 static void rg_cavg(uint32_t *c, int a, int b, int to)
 {
     uint32_t r = 0;
@@ -295,7 +295,7 @@ static void rg_cw(uint32_t *c, int a, int b, int to, uint16_t w)
     }
     c[to] = r;
 }
-struct rg_tri { uint8_t v[3]; int64_t z; };
+struct rg_tri { uint8_t v[3]; uint16_t opt; };          /* opt: an edge option's triangle (the list's direction test is always true for it) */
 static void rg_opt(uint32_t param, uint32_t mask, uint32_t want, uint16_t *d, uint32_t *c, const int (*h)[3], const int (*col)[3], int pairs, const int (*tris)[3], int ntris,
                    struct rg_tri *tr, int *count)
 {
@@ -306,12 +306,7 @@ static void rg_opt(uint32_t param, uint32_t mask, uint32_t want, uint16_t *d, ui
         rg_havg(d, h[i][0], h[i][1], h[i][2]);
         rg_cavg(c, col[i][0], col[i][1], col[i][2]);
     }
-    for (i = 0; i < ntris; i++) {
-        tr[*count].v[0] = (uint8_t)tris[i][0];
-        tr[*count].v[1] = (uint8_t)tris[i][1];
-        tr[*count].v[2] = (uint8_t)tris[i][2];
-        (*count)++;
-    }
+    (void)tris, (void)ntris, (void)tr, (void)count;       /* (the triangles are listed in the code's order by rg_grid_draw) */
 }
 static void rg_weight(uint16_t w, uint16_t *d, uint32_t *c, const int (*h)[3], const int (*col)[3], int pairs)
 {
@@ -372,13 +367,13 @@ static int rg_draw(struct rogue *f, unsigned ia, unsigned ib, unsigned ic)
 }
 
 /* the grid's or the quad's vertices are in pos[]: transformed into the records, coloured, given their texture coordinates; then the triangles, the deepest first */
-static int rg_finish(struct rogue *f, const struct f3d_vin *pos, unsigned nv, const uint32_t *col, const uint32_t *st, struct rg_tri *tr, int ntri)
+static int rg_finish(struct rogue *f, const struct f3d_vin *pos, unsigned nv, const uint32_t *col, const uint32_t *st, struct rg_tri *tr, int ntri, int dir0)
 {
     struct hle_task *t = f->g.t;
     struct f3d_vctx c;
     uint16_t (*vr)[8], (*fl)[16];
     unsigned k;
-    int i, j, rc;
+    int i, rc, dir;
     if (!hle_vview(t, &vr, &fl))
         return -1;
     for (k = 0; k < nv; k++)
@@ -390,40 +385,84 @@ static int rg_finish(struct rogue *f, const struct f3d_vin *pos, unsigned nv, co
         hle_st16(t, VREC + 40 * k + 20, (uint16_t)(st[k] >> 16));
         hle_st16(t, VREC + 40 * k + 22, (uint16_t)st[k]);
     }
-    {
-        static int mode = -1;
-        if (mode < 0)
-            mode = getenv("HLE_ROGUE_SORT") ? atoi(getenv("HLE_ROGUE_SORT")) : 0;
-        for (i = 0; i < ntri; i++) {
-            int64_t z = 0, mx = INT64_MIN, mn = INT64_MAX;
-            for (k = 0; k < 3; k++) {
-                unsigned r = VREC + 40 * tr[i].v[k];
-                int m = mode % 10;
-                int64_t v = m == 0 ? (int16_t)hle_dm16(t, r + 28)
-                          : m == 1 ? (int32_t)((uint32_t)hle_dm16(t, r + 6) << 16 | hle_dm16(t, r + 14))
-                          : m == 2 ? (int32_t)((uint32_t)hle_dm16(t, r + 4) << 16 | hle_dm16(t, r + 12))
-                          : m == 3 ? (int16_t)hle_dm16(t, r + 6)
-                          : m == 4 ? (int16_t)hle_dm16(t, r + 4)
-                          : m == 5 || m == 8 || m == 9 ? (int32_t)hle_dm32(t, r + 28)
-                          : m == 6 ? -(int64_t)(int32_t)hle_dm32(t, r + 32) : 0;
-                z += v;
-                if (v > mx) mx = v;
-                if (v < mn) mn = v;
-            }
-            tr[i].z = (mode % 10) == 8 ? mx : (mode % 10) == 9 ? mn : (mode % 10) == 7 ? 0 : (mode % 10) == 0 ? z / 3 : z;
-            if (mode >= 10)
-                tr[i].z = -tr[i].z;
-        }
-    }
-    for (i = 1; i < ntri; i++) {
-        struct rg_tri x = tr[i];
-        for (j = i; j > 0 && tr[j - 1].z < x.z; j--)
-            tr[j] = tr[j - 1];
-        tr[j] = x;
-    }
-    for (i = 0; i < ntri; i++)
-        if ((rc = rg_draw(f, tr[i].v[0], tr[i].v[1], tr[i].v[2])) != HLE_OK)
+    /* The order (overlays 28 and 32, read from the code): each triangle's key is the sum of its corners' screen z times the constant at DMEM 0x74 (a third), as the code's VMUDM / VMADM
+     * leave it; the triangles go one by one into a doubly linked list, the search starting at the node put in last: towards the head while the keys there are smaller, else away from
+     * it past the keys that are not smaller (the command's direction bit turns the tests of the walks, not the first one, around), and the list is drawn from its head. */
+    if (dir0 < 0) {                                     /* the quad: its two triangles; (0, 1, 3) first when the third corner's screen z (its integer part) is beyond the second's, found against the microcode's output */
+        int first = (int16_t)hle_dm16(t, VREC + 40 * 2 + 28) > (int16_t)hle_dm16(t, VREC + 40 * 1 + 28) ? 0 : 1;
+        if ((rc = rg_draw(f, tr[first].v[0], tr[first].v[1], tr[first].v[2])) != HLE_OK || (rc = rg_draw(f, tr[!first].v[0], tr[!first].v[1], tr[!first].v[2])) != HLE_OK)
             return rc;
+        return HLE_OK;
+    }
+    {
+        uint8_t A[72], B[72], ord[72];
+        int16_t key[72];
+        unsigned head = 0, gp = 0, n, x, a0, K = hle_dm16(t, 0x74);
+        for (i = 0; i < ntri && i < 70; i++) {
+            int64_t acc = 0;
+            int v;
+            for (k = 0; k < 3; k++)
+                acc += (int64_t)(int16_t)hle_dm16(t, VREC + 40 * tr[i].v[k] + 28) * (int64_t)K;
+            acc >>= 16;
+            v = acc > 32767 ? 32767 : acc < -32768 ? -32768 : (int)acc;
+            x = (unsigned)i + 1;                        /* (node numbers from 1: 0 is the end of a chain) */
+            dir = tr[i].opt ? 0x670 : dir0;             /* (the option triangles go in with the register that holds the direction bit reused as a pointer, 0x670: the walks' tests are true whatever the keys) */
+            if (!gp) {
+                A[x] = B[x] = 0;
+                head = x;
+            } else if (key[gp] < v) {                   /* towards the head */
+                for (;;) {
+                    a0 = B[gp];
+                    if (!a0) {                          /* in front of the head */
+                        A[x] = (uint8_t)gp;
+                        B[x] = 0;
+                        B[gp] = (uint8_t)x;
+                        head = x;
+                        break;
+                    }
+                    gp = a0;
+                    if (!(((int)(key[gp] < v)) ^ dir)) {        /* behind gp */
+                        a0 = A[gp];
+                        B[x] = (uint8_t)gp;
+                        A[gp] = (uint8_t)x;
+                        A[x] = (uint8_t)a0;
+                        if (a0)
+                            B[a0] = (uint8_t)x;
+                        break;
+                    }
+                }
+            } else {                                    /* away from the head */
+                for (;;) {
+                    a0 = A[gp];
+                    if (!a0) {                          /* at the end */
+                        B[x] = (uint8_t)gp;
+                        A[gp] = (uint8_t)x;
+                        A[x] = 0;
+                        break;
+                    }
+                    gp = a0;
+                    if (((int)(key[gp] < v)) ^ dir) {   /* in front of gp */
+                        a0 = B[gp];
+                        A[x] = (uint8_t)gp;
+                        B[x] = (uint8_t)a0;
+                        B[gp] = (uint8_t)x;
+                        if (a0)
+                            A[a0] = (uint8_t)x;
+                        else
+                            head = x;
+                        break;
+                    }
+                }
+            }
+            key[x] = (int16_t)v;
+            gp = x;
+        }
+        for (n = 0, x = head; x && n < 70; x = A[x])
+            ord[n++] = (uint8_t)(x - 1);
+        for (i = 0; i < (int)n; i++)
+            if ((rc = rg_draw(f, tr[ord[i]].v[0], tr[ord[i]].v[1], tr[ord[i]].v[2])) != HLE_OK)
+                return rc;
+    }
     return HLE_OK;
 }
 
@@ -443,15 +482,21 @@ static unsigned rg_grid(const uint32_t *p, int step, const uint16_t *h, struct f
     return n;
 }
 
-static int rg_grid_draw(struct rogue *f, const uint32_t *p, int step, const uint16_t *h, const uint32_t *cd, struct rg_tri *tr, int count, const uint8_t (*order)[3], int norder)
+/* the triangles in the order the code puts them into its list: the cells row by row, two each, (i, i + step, i + step + 1) and (i, i + step + 1, i + 1); then the edge options
+ * (bytes 2, 3, 0, 1 of the command's second word, each taken when it is not the grid's type: 0 for 5 x 5, 1 for 3 x 3) with their one or two triangles */
+static int rg_grid_draw(struct rogue *f, const uint32_t *p, int step, const uint16_t *h, const uint32_t *cd)
 {
+    static const uint8_t opt5[4][2][3] = { { { 0, 10, 5 }, { 10, 20, 15 } }, { { 4, 9, 14 }, { 14, 19, 24 } }, { { 0, 1, 2 }, { 2, 3, 4 } }, { { 20, 22, 21 }, { 22, 24, 23 } } };
+    static const uint8_t opt3[4][3] = { { 0, 6, 3 }, { 2, 5, 8 }, { 0, 1, 2 }, { 6, 8, 7 } };
+    static const uint8_t sh[4] = { 8, 0, 24, 16 };
     struct f3d_vin pos[26];                             /* (the transform takes pairs: one more behind an odd count) */
     uint32_t col[25], st[25];
+    struct rg_tri tr[72];
     uint16_t tex = (uint16_t)p[7];
-    unsigned nv;
+    unsigned nv, type = step == 3, o;
+    int i, j, k = 0, count = 0;
     memset(pos, 0, sizeof(pos));
     nv = rg_grid(p, step, h, pos);
-    int i, j, k = 0;
     for (i = 0; i < step; i++)
         for (j = 0; j < step; j++)
             col[k++] = cd[i + j * step];
@@ -461,12 +506,21 @@ static int rg_grid_draw(struct rogue *f, const uint32_t *p, int step, const uint
         for (j = 0; j < step; j++, w -= tex)
             st[k++] = w;
     }
-    for (i = 0; i < norder; i++, count++) {
-        tr[count].v[0] = order[i][0];
-        tr[count].v[1] = order[i][1];
-        tr[count].v[2] = order[i][2];
+    for (i = 0; i < step - 1; i++)
+        for (j = 0; j < step - 1; j++) {
+            unsigned v = (unsigned)(i * step + j);
+            tr[count].opt = 0, tr[count].v[0] = (uint8_t)v, tr[count].v[1] = (uint8_t)(v + step), tr[count].v[2] = (uint8_t)(v + step + 1), count++;
+            tr[count].opt = 0, tr[count].v[0] = (uint8_t)v, tr[count].v[1] = (uint8_t)(v + step + 1), tr[count].v[2] = (uint8_t)(v + 1), count++;
+        }
+    for (o = 0; o < 4; o++) {
+        if (((p[1] >> sh[o]) & 255) == type)
+            continue;
+        for (i = 0; i < (type ? 1 : 2); i++, count++) {
+            const uint8_t *q = type ? opt3[o] : opt5[o][i];
+            tr[count].opt = 1, tr[count].v[0] = q[0], tr[count].v[1] = q[1], tr[count].v[2] = q[2];
+        }
     }
-    return rg_finish(f, pos, nv, col, st, tr, count);
+    return rg_finish(f, pos, nv, col, st, tr, count, (int)((p[0] >> 8) & 1));
 }
 
 static inline unsigned rd8b(const struct hle_task *t, uint32_t a) { return (hle_rd32(t, a & ~3u) >> (24 - 8 * (a & 3))) & 255; }
@@ -485,9 +539,6 @@ static int rogue_patch(struct rogue *f, unsigned s1)
     mode = (p[0] >> 8) & 255;
     sub = p[0] & 255;
     if (mode == 0 && sub == 0) {
-        static const uint8_t order[32][3] = { { 0, 6, 1 }, { 0, 5, 6 }, { 1, 7, 2 }, { 1, 6, 7 }, { 2, 8, 3 }, { 5, 11, 6 }, { 2, 7, 8 }, { 5, 10, 11 }, { 3, 9, 4 }, { 3, 8, 9 }, { 6, 12, 7 },
-            { 6, 11, 12 }, { 10, 16, 11 }, { 7, 13, 8 }, { 10, 15, 16 }, { 7, 12, 13 }, { 8, 14, 9 }, { 11, 17, 12 }, { 8, 13, 14 }, { 11, 16, 17 }, { 15, 21, 16 }, { 12, 18, 13 },
-            { 15, 20, 21 }, { 12, 17, 18 }, { 13, 19, 14 }, { 16, 22, 17 }, { 16, 21, 22 }, { 13, 18, 19 }, { 17, 23, 18 }, { 17, 22, 23 }, { 18, 24, 19 }, { 18, 23, 24 } };
         static const int o1h[2][3] = { { 1, 3, 0 }, { 3, 5, 2 } }, o1c[2][3] = { { 0, 2, 1 }, { 2, 4, 3 } }, o1t[2][3] = { { 0, 10, 5 }, { 10, 20, 15 } };
         static const int o2h[2][3] = { { 21, 23, 20 }, { 23, 25, 22 } }, o2c[2][3] = { { 20, 22, 21 }, { 22, 24, 23 } }, o2t[2][3] = { { 4, 9, 14 }, { 14, 19, 24 } };
         static const int o3h[2][3] = { { 1, 11, 4 }, { 11, 21, 14 } }, o3c[2][3] = { { 0, 10, 5 }, { 10, 20, 15 } }, o3t[2][3] = { { 0, 1, 2 }, { 2, 3, 4 } };
@@ -510,12 +561,10 @@ static int rogue_patch(struct rogue *f, unsigned s1)
         rg_opt(p[1], 0xff0000, 0x010000, d, cd, o4h, o4c, 2, o4t, 2, tr, &count);
         rg_weight((uint16_t)(p[6] >> 16), d, cd, o4h, o4c, 2);
         rg_weight((uint16_t)(p[5] >> 16), d, cd, w5h, w5c, 8);
-        rc = rg_grid_draw(f, p, 5, d, cd, tr, count, order, 32);
+        rc = rg_grid_draw(f, p, 5, d, cd);
     } else if (mode == 0 && sub == 1) {
-        static const uint8_t order[8][3] = { { 0, 3, 4 }, { 0, 4, 1 }, { 1, 4, 5 }, { 1, 5, 2 }, { 3, 6, 7 }, { 3, 7, 4 }, { 4, 7, 8 }, { 4, 8, 5 } };
         static const int o1h[1][3] = { { 1, 3, 0 } }, o1c[1][3] = { { 0, 2, 1 } }, o1t[1][3] = { { 0, 6, 3 } };
-        static const int o2h[1][3] = { { 7, 9, 8 } }, o2c[1][3] = { { 6, 8, 7 } }, o2t[1][3] = { { 2, 5, 8 } };
-        static const int w2h[1][3] = { { 7, 9, 6 } };
+        static const int o2h[1][3] = { { 7, 9, 6 } }, o2c[1][3] = { { 6, 8, 7 } }, o2t[1][3] = { { 2, 5, 8 } };     /* (armN64 has { 7, 9, 8 } for the heights: a point outside the grid; against the microcode's records it is the edge's middle) */
         static const int o3h[1][3] = { { 1, 7, 2 } }, o3c[1][3] = { { 0, 6, 3 } }, o3t[1][3] = { { 0, 1, 2 } };
         static const int o4h[1][3] = { { 3, 9, 4 } }, o4c[1][3] = { { 2, 8, 5 } }, o4t[1][3] = { { 6, 8, 7 } };
         static const int w5h[1][3] = { { 1, 9, 5 } }, w5c[1][3] = { { 0, 8, 4 } };
@@ -548,13 +597,13 @@ static int rogue_patch(struct rogue *f, unsigned s1)
         rg_opt(p[1], 0xff00, 0x0200, d, cd, o1h, o1c, 1, o1t, 1, tr, &count);
         rg_weight((uint16_t)p[6], d, cd, o1h, o1c, 1);
         rg_opt(p[1], 0xff, 0x02, d, cd, o2h, o2c, 1, o2t, 1, tr, &count);
-        rg_weight((uint16_t)(p[7] >> 16), d, cd, w2h, o2c, 1);
+        rg_weight((uint16_t)(p[7] >> 16), d, cd, o2h, o2c, 1);
         rg_opt(p[1], 0xff000000u, 0x02000000u, d, cd, o3h, o3c, 1, o3t, 1, tr, &count);
         rg_weight((uint16_t)p[5], d, cd, o3h, o3c, 1);
         rg_opt(p[1], 0x00ff0000, 0x00020000, d, cd, o4h, o4c, 1, o4t, 1, tr, &count);
         rg_weight((uint16_t)(p[6] >> 16), d, cd, o4h, o4c, 1);
         rg_weight((uint16_t)(p[5] >> 16), d, cd, w5h, w5c, 1);
-        rc = rg_grid_draw(f, p, 3, d, cd, tr, count, order, 8);
+        rc = rg_grid_draw(f, p, 3, d, cd);
     } else if (mode == 2) {
         uint16_t sp = (uint16_t)p[9], y0 = (uint16_t)((p[8] & 0xffff) << 4), x0 = (uint16_t)(p[8] >> 16), z0 = (uint16_t)(p[9] >> 16);
         uint16_t hh[4] = { (uint16_t)(p[1] >> 16), (uint16_t)p[1], (uint16_t)(p[2] >> 16), (uint16_t)p[2] }, dx[4] = { 0, sp, 0, sp }, dz[4] = { 0, 0, sp, sp };
@@ -566,9 +615,10 @@ static int rogue_patch(struct rogue *f, unsigned s1)
             pos[i].y = (int16_t)(uint16_t)(y0 + hh[i]);
             pos[i].z = (int16_t)(uint16_t)(z0 + dz[i]);
         }
+        tr[0].opt = tr[1].opt = 0;
         tr[0].v[0] = 0, tr[0].v[1] = 1, tr[0].v[2] = 3;
         tr[1].v[0] = 0, tr[1].v[1] = 3, tr[1].v[2] = 2;
-        rc = rg_finish(f, pos, 4, col, st, tr, 2);
+        rc = rg_finish(f, pos, 4, col, st, tr, 2, -1);
     } else
         return -1;
     if (rc != HLE_OK)
