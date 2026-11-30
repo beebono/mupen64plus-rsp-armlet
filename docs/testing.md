@@ -1676,3 +1676,16 @@ front-end draws the reference's pictures but is 13 % dearer than the JIT there: 
 
 **From here on the plain triangles are the default for Indiana Jones and Battle for Naboo** (the measurement above); every exactness check of the two games in this file is the tracked path's and needs `HLE_INDY_TRACKED=1` now.
 With the default, 9000 frames on the desktop: Naboo 6 of 6 pictures identical to `ref`, state and audio identical, 8223 of 8447 tasks native; Indiana Jones 4 of 6 identical (2 differ as on the rgdsplus), 3810 of 5183 native (3622 with the tracked path). The captures: Indiana Jones 509 of 509 and 636 of 1024 native (305 and 225 differ from the JIT in the RDP stream), Naboo 478 of 500 (none in the RDP stream).
+
+## Rogue Squadron's terrain patches in C (2026-11-30, still `HLE_ROGUE_DEV=1`)
+
+`rogue_patch` (adapted from armN64's reading; docs/ucode-indy.md, last section). Not the microcode's bits by construction; measured against it:
+
+| check | result |
+|---|---|
+| one patch-heavy captured task, the RDP stream against the same task with the patches on the microcode's code (`HLE_ROGUE_NOPATCH=1`) | 733 triangles against 732; 726 are byte-identical to one of the reference's (edges, shade, texture, z), 383 of them at the same place in the stream: the order inside a patch differs. Two things had to be found against that output: the lattice's texture coordinates are not scaled by the state's texture scales, and no depth key tried for the order (`HLE_ROGUE_SORT=0..19`: mean, minimum, maximum of screen z with and without its fraction, clip z, clip w, 1/w, both directions) does better than the patch's generation order, which is the default |
+| the 191 captures | 0 declined; 66 differ from the JIT, 29 in the RDP stream (all with a stream of the reference's length) |
+| `--bench 5`, 28 sampled tasks | 7.6 ms against 20.2 ms on the JIT, none slower |
+| desktop, 9000 frames against `ref` | 3 of 6 pictures identical; the others differ in 0.12 %, 22 % and 1.7 % of the pixels: the noise of a dithered hologram (another random sequence once the command stream differs) and, in the title's terrain, a few thin slivers along a ridge where patches overlap (the order) |
+| rgdsplus, 3000 frames | RSP time 9977 / 9987 ms against 11821 / 11796 ms on the JIT (15.5 % less); 5 of 6 pictures identical, the title's terrain differs in 206 pixels (0.12 %) |
+

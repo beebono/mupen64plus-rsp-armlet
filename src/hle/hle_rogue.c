@@ -22,13 +22,13 @@
 
 /* pcs of the handlers, as the tables at DMEM 214 (class 0) and 100 (classes 1 and 2) hold them */
 enum { H_NOP = 0x0d8, H_NEXT = 0x0e0, H_DL = 0x2a0, H_BRANCH = 0x2b8, H_END = 0x2c4, H_MASK_H = 0x2e4, H_MASK_L = 0x2ec, H_OTHER_H = 0x2fc, H_OTHER_L = 0x304,
-       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_VTX = 0x5b4, H_MTX = 0x504, H_COLS = 0x4f0, H_VEC = 0x4d4, MTX_MV = 0x5d0, MTX_P = 0x590, POS = 0x280, MTX = 0x610, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
+       H_GSET = 0x350, H_GCLR = 0x35c, H_TEXTURE = 0x370, H_MOVEWORD = 0x390, H_VTX = 0x5b4, H_PATCH = 0x5ac, H_MTX = 0x504, H_COLS = 0x4f0, H_VEC = 0x4d4, MTX_MV = 0x5d0, MTX_P = 0x590, POS = 0x280, MTX = 0x610, H_TRI1 = 0x46c, H_TRI2 = 0x484, VREC = 0x670, COLS = 0xb70, SORT = 0xaa, STAGE = 0x280, PC_EXIT = 0x0e8, RA_TAIL = 0x10d8, RA_HEAD = 0x090, RA_LOOP = 0x1088, R_S8 = 30, R_RA = 31, SIG0 = 0x80, POLL_LIMIT = 30000 };
 static const struct fac5_layout l_lay = { .head = 0x090, .cmd_lo = 0x170, .cmd_hi = 0x278, .chunk_len = 271, .out_lo = 0xd60, .stack = 0x650 };
 
 struct rogue {
     struct fac5 g;
     struct fac5_layout lay;             /* (l_lay with the addresses that hang on the pointer block) */
-    int trace, notri, novtx;
+    int trace, notri, novtx, nopatch;
     unsigned ncmd;
 };
 #define REG(f, n) ((f)->g.c->r[n])
@@ -207,51 +207,373 @@ static int rogue_tri_cmd(struct rogue *f, uint32_t w0, uint32_t w1, unsigned s1,
  * the matrix at 0x610: Indiana Jones' transform without its offset vector (fac5_vertices), the viewport at pb + 32 / + 40, the screen limits at 0x60, the fog words at 0x160. More
  * vertices than the records below the output buffer hold: the command runs on the microcode's own code (-1). The registers a later command on that code may read from the transform
  * (the viewport, the matrix rows, the normalisation) are put into the register file. */
-static int rogue_vtx(struct rogue *f, uint32_t w0, uint32_t w1)
+static void rogue_vctx(struct rogue *f, struct f3d_vctx *c)
 {
     struct hle_task *t = f->g.t;
     uint32_t pb = f->g.pb;
-    unsigned n = (w0 >> 10) & 63, cnt = n ? n : 1, k;
+    unsigned k;
+    memset(c, 0, sizeof(*c));
+    f3d_load_mtx(&c->mp, t->dmem, MTX, 0);
+    for (k = 0; k < 4; k++) {
+        c->vscale[k] = (int16_t)hle_dm16(t, pb + 32 + 2 * k);
+        c->vtrans[k] = (int16_t)hle_dm16(t, pb + 40 + 2 * k);
+        c->vsign[k] = 1;
+    }
+    c->lim[0] = c->lim[2] = 32767;
+    c->lim[1] = (int16_t)hle_dm16(t, 0x62);
+    c->lim[3] = (int16_t)hle_dm16(t, 0x66);
+    c->persp = hle_dm16(t, pb + 62);
+    c->clip_k = (int16_t)hle_dm16(t, 6);
+    c->fog_wide = 1;
+    for (k = 0; k < 5; k++)
+        c->fogw[k] = (int16_t)hle_dm16(t, 0x160 + 2 * k);
+    c->flags_variant = F3D_FLAGS_SM64;
+    c->clip_acc = 1;
+    c->geom = (hle_dm16(t, pb + 52) & 1) ? F3D_G_FOG : 0;
+}
+
+/* the registers the transform's prologue loads, for code of the microcode that runs later and reads them */
+static void rogue_vregs(struct rogue *f, uint16_t (*vr)[8])
+{
+    struct hle_task *t = f->g.t;
+    uint32_t pb = f->g.pb;
+    unsigned k, r;
+    for (k = 0; k < 8; k++) {
+        vr[0][k] = hle_dm16(t, pb + 32 + 2 * (k & 3));
+        vr[1][k] = hle_dm16(t, pb + 40 + 2 * (k & 3));
+        for (r = 0; r < 8; r++)
+            vr[8 + r][k] = hle_dm16(t, MTX + 8 * r + 2 * (k & 3));
+    }
+    vr[19][0] = hle_dm16(t, pb + 62);
+}
+
+static int rogue_vtx(struct rogue *f, uint32_t w0, uint32_t w1)
+{
+    struct hle_task *t = f->g.t;
+    unsigned n = (w0 >> 10) & 63, cnt = n ? n : 1;
     struct f3d_vctx c;
     uint16_t (*vr)[8], (*fl)[16];
     if (cnt > 42 || !hle_vview(t, &vr, &fl))
         return -1;
     hle_dma_read(t, POS, w1, w0 & 1023);
     f->g.last_list = 1;
-    memset(&c, 0, sizeof(c));
-    f3d_load_mtx(&c.mp, t->dmem, MTX, 0);
-    for (k = 0; k < 4; k++) {
-        c.vscale[k] = (int16_t)hle_dm16(t, pb + 32 + 2 * k);
-        c.vtrans[k] = (int16_t)hle_dm16(t, pb + 40 + 2 * k);
-        c.vsign[k] = 1;
-    }
-    c.lim[0] = c.lim[2] = 32767;
-    c.lim[1] = (int16_t)hle_dm16(t, 0x62);
-    c.lim[3] = (int16_t)hle_dm16(t, 0x66);
-    c.persp = hle_dm16(t, pb + 62);
-    c.clip_k = (int16_t)hle_dm16(t, 6);
-    c.fog_wide = 1;
-    for (k = 0; k < 5; k++)
-        c.fogw[k] = (int16_t)hle_dm16(t, 0x160 + 2 * k);
-    c.flags_variant = F3D_FLAGS_SM64;
-    c.clip_acc = 1;
-    c.geom = (hle_dm16(t, pb + 52) & 1) ? F3D_G_FOG : 0;
+    rogue_vctx(f, &c);
     REG(f, 11) = fac5_vertices(t, &c, cnt, POS, VREC, NULL);
     REG(f, R_S8) = RA_TAIL;
     REG(f, R_RA) = 0x6b8;
-    for (k = 0; k < 8; k++) {
-        vr[0][k] = hle_dm16(t, pb + 32 + 2 * (k & 3));
-        vr[1][k] = hle_dm16(t, pb + 40 + 2 * (k & 3));
-        vr[8][k] = hle_dm16(t, MTX + 2 * (k & 3));
-        vr[9][k] = hle_dm16(t, MTX + 8 + 2 * (k & 3));
-        vr[10][k] = hle_dm16(t, MTX + 16 + 2 * (k & 3));
-        vr[11][k] = hle_dm16(t, MTX + 24 + 2 * (k & 3));
-        vr[12][k] = hle_dm16(t, MTX + 32 + 2 * (k & 3));
-        vr[13][k] = hle_dm16(t, MTX + 40 + 2 * (k & 3));
-        vr[14][k] = hle_dm16(t, MTX + 48 + 2 * (k & 3));
-        vr[15][k] = hle_dm16(t, MTX + 56 + 2 * (k & 3));
+    rogue_vregs(f, vr);
+    return HLE_OK;
+}
+
+/* ---- the terrain patches (0x05; the overlays 12 .. 36) -------------------------------------------------------------------------------------------------------------------------- */
+/* Adapted from armN64's reading of them (src/hle.c f5Patch5, f5Patch3, f5Quad and their helpers; GPL-2.0, itself after GLideN64's F5Rogue.cpp), not from the code bit by bit: a 40-byte
+ * command names heights (signed bytes, x 16) and colour words in RDRAM for a 5 x 5 or 3 x 3 grid, or carries the four corners of a quad. Edge options average two neighbours into a
+ * point and add two triangles, weights pull points towards such an average; the grid's vertices (x and z stepped, y the height plus a base) go through the vertex command's transform
+ * into the records from 0x670, get the colours and the texture coordinates of a regular lattice (scaled as a triangle command's), and the triangles are drawn back to front by their mean
+ * screen depth. What the microcode leaves in DMEM besides the records (its scratch tables, the colour table entries it uses) is not reproduced. */
+static void rg_havg(uint16_t *d, int a, int b, int to) { d[to] = (uint16_t)(int16_t)(((int16_t)d[a] + (int16_t)d[b]) / 2); }
+static void rg_cavg(uint32_t *c, int a, int b, int to)
+{
+    uint32_t r = 0;
+    int k;
+    for (k = 0; k < 32; k += 8)
+        r |= ((((c[a] >> k) & 0xff) + ((c[b] >> k) & 0xff)) >> 1) << k;
+    c[to] = r;
+}
+static void rg_hw(uint16_t *d, int a, int b, int to, uint16_t w)
+{
+    int32_t v = (int16_t)d[to] * (0x10000 - w) + ((((int16_t)d[a] + (int16_t)d[b]) * w) >> 1);
+    d[to] = (uint16_t)(v >> 16);
+}
+static void rg_cw(uint32_t *c, int a, int b, int to, uint16_t w)
+{
+    uint32_t r = 0;
+    int k;
+    for (k = 0; k < 32; k += 8) {
+        uint32_t v = ((c[to] >> k) & 0xff) * (0x10000u - w) + (((((c[a] >> k) & 0xff) + ((c[b] >> k) & 0xff)) * w) >> 1);
+        r |= ((v >> 16) & 0xff) << k;
     }
-    vr[19][0] = hle_dm16(t, pb + 62);
+    c[to] = r;
+}
+struct rg_tri { uint8_t v[3]; int64_t z; };
+static void rg_opt(uint32_t param, uint32_t mask, uint32_t want, uint16_t *d, uint32_t *c, const int (*h)[3], const int (*col)[3], int pairs, const int (*tris)[3], int ntris,
+                   struct rg_tri *tr, int *count)
+{
+    int i;
+    if ((param & mask) != want)
+        return;
+    for (i = 0; i < pairs; i++) {
+        rg_havg(d, h[i][0], h[i][1], h[i][2]);
+        rg_cavg(c, col[i][0], col[i][1], col[i][2]);
+    }
+    for (i = 0; i < ntris; i++) {
+        tr[*count].v[0] = (uint8_t)tris[i][0];
+        tr[*count].v[1] = (uint8_t)tris[i][1];
+        tr[*count].v[2] = (uint8_t)tris[i][2];
+        (*count)++;
+    }
+}
+static void rg_weight(uint16_t w, uint16_t *d, uint32_t *c, const int (*h)[3], const int (*col)[3], int pairs)
+{
+    int i;
+    if (!w)
+        return;
+    for (i = 0; i < pairs; i++) {
+        rg_hw(d, h[i][0], h[i][1], h[i][2], w);
+        rg_cw(c, col[i][0], col[i][1], col[i][2], w);
+    }
+}
+
+static int tri_hook(void *ctx, unsigned pc);
+
+/* one triangle of records: rejected, drawn, or (the clipper) the microcode's own code from the triangle routine's entry, with its draws taken back by tri_hook */
+static int rg_draw(struct rogue *f, unsigned ia, unsigned ib, unsigned ic)
+{
+    struct hle_task *t = f->g.t;
+    struct hle_cpu *c = f->g.c;
+    unsigned a = VREC + 40 * ia, b = VREC + 40 * ib, d = VREC + 40 * ic, n = 0;
+    int fl = tri_flags(t, a, b, d), rc;
+    static uint8_t stops[1024];
+    if (fl == 1)
+        return HLE_OK;
+    if (fl == 0) {
+        if ((rc = rogue_tri(f, a, b, d, RA_TAIL)) != HLE_OK)
+            return rc;
+        REG(f, R_RA) = REG(f, R_S8) = RA_TAIL;
+        return fac5_flush(&f->g);
+    }
+    stops[PC_DRAW >> 2] = 1;
+    REG(f, 11) = a;
+    REG(f, 12) = b;
+    REG(f, 13) = d;
+    REG(f, 15) = a;
+    REG(f, R_RA) = RA_TAIL;
+    c->pc = PC_TRI;
+    c->steps = 0;
+    f->g.last_list = 1;
+    for (;;) {
+        c->stop_pc = RA_TAIL & 0xffc;
+        c->stop_set = stops;
+        rc = hle_rsp_run(t, c);
+        c->stop_set = NULL;
+        if (rc != HLE_STOP)
+            return rc == HLE_OK ? hle_decline(t, "the task ended inside the clipper") : rc;
+        if (c->pc == (RA_TAIL & 0xffc))
+            break;
+        rc = tri_hook(f, c->pc);
+        if (rc != HLE_OK && rc != HLE_STOP)
+            return rc;
+        if (++n > 64)
+            return hle_decline(t, "a clipped triangle that does not end");
+        c->steps = 0;
+    }
+    REG(f, R_RA) = REG(f, R_S8) = RA_TAIL;
+    return fac5_flush(&f->g);
+}
+
+/* the grid's or the quad's vertices are in pos[]: transformed into the records, coloured, given their texture coordinates; then the triangles, the deepest first */
+static int rg_finish(struct rogue *f, const struct f3d_vin *pos, unsigned nv, const uint32_t *col, const uint32_t *st, struct rg_tri *tr, int ntri)
+{
+    struct hle_task *t = f->g.t;
+    struct f3d_vctx c;
+    uint16_t (*vr)[8], (*fl)[16];
+    unsigned k;
+    int i, j, rc;
+    if (!hle_vview(t, &vr, &fl))
+        return -1;
+    for (k = 0; k < nv; k++)
+        hle_st32(t, VREC + 40 * k + 16, col[k]);
+    rogue_vctx(f, &c);
+    fac5_vertices(t, &c, nv, 0, VREC, pos);
+    rogue_vregs(f, vr);
+    for (k = 0; k < nv; k++) {                          /* (the lattice's coordinates as they are: against the microcode's output they are not scaled by the state's texture scales) */
+        hle_st16(t, VREC + 40 * k + 20, (uint16_t)(st[k] >> 16));
+        hle_st16(t, VREC + 40 * k + 22, (uint16_t)st[k]);
+    }
+    {
+        static int mode = -1;
+        if (mode < 0)
+            mode = getenv("HLE_ROGUE_SORT") ? atoi(getenv("HLE_ROGUE_SORT")) : 0;
+        for (i = 0; i < ntri; i++) {
+            int64_t z = 0, mx = INT64_MIN, mn = INT64_MAX;
+            for (k = 0; k < 3; k++) {
+                unsigned r = VREC + 40 * tr[i].v[k];
+                int m = mode % 10;
+                int64_t v = m == 0 ? (int16_t)hle_dm16(t, r + 28)
+                          : m == 1 ? (int32_t)((uint32_t)hle_dm16(t, r + 6) << 16 | hle_dm16(t, r + 14))
+                          : m == 2 ? (int32_t)((uint32_t)hle_dm16(t, r + 4) << 16 | hle_dm16(t, r + 12))
+                          : m == 3 ? (int16_t)hle_dm16(t, r + 6)
+                          : m == 4 ? (int16_t)hle_dm16(t, r + 4)
+                          : m == 5 || m == 8 || m == 9 ? (int32_t)hle_dm32(t, r + 28)
+                          : m == 6 ? -(int64_t)(int32_t)hle_dm32(t, r + 32) : 0;
+                z += v;
+                if (v > mx) mx = v;
+                if (v < mn) mn = v;
+            }
+            tr[i].z = (mode % 10) == 8 ? mx : (mode % 10) == 9 ? mn : (mode % 10) == 7 ? 0 : (mode % 10) == 0 ? z / 3 : z;
+            if (mode >= 10)
+                tr[i].z = -tr[i].z;
+        }
+    }
+    for (i = 1; i < ntri; i++) {
+        struct rg_tri x = tr[i];
+        for (j = i; j > 0 && tr[j - 1].z < x.z; j--)
+            tr[j] = tr[j - 1];
+        tr[j] = x;
+    }
+    for (i = 0; i < ntri; i++)
+        if ((rc = rg_draw(f, tr[i].v[0], tr[i].v[1], tr[i].v[2])) != HLE_OK)
+            return rc;
+    return HLE_OK;
+}
+
+static unsigned rg_grid(const uint32_t *p, int step, const uint16_t *h, struct f3d_vin *pos)
+{
+    uint16_t s = (uint16_t)p[9], y0 = (uint16_t)((p[8] & 0xffff) << 4), x0 = (uint16_t)(p[8] >> 16), z0 = (uint16_t)(p[9] >> 16), x = 0;
+    unsigned n = 0;
+    int col, row;
+    for (col = 0; col < step; col++, x = (uint16_t)(x + s)) {
+        uint16_t z = 0;
+        for (row = 0; row < step * (step - 1) + 1; row += step, z = (uint16_t)(z + s), n++) {
+            pos[n].x = (int16_t)(uint16_t)(x + x0);
+            pos[n].y = (int16_t)(uint16_t)(h[(col + row) ^ 1] + y0);
+            pos[n].z = (int16_t)(uint16_t)(z + z0);
+        }
+    }
+    return n;
+}
+
+static int rg_grid_draw(struct rogue *f, const uint32_t *p, int step, const uint16_t *h, const uint32_t *cd, struct rg_tri *tr, int count, const uint8_t (*order)[3], int norder)
+{
+    struct f3d_vin pos[26];                             /* (the transform takes pairs: one more behind an odd count) */
+    uint32_t col[25], st[25];
+    uint16_t tex = (uint16_t)p[7];
+    unsigned nv;
+    memset(pos, 0, sizeof(pos));
+    nv = rg_grid(p, step, h, pos);
+    int i, j, k = 0;
+    for (i = 0; i < step; i++)
+        for (j = 0; j < step; j++)
+            col[k++] = cd[i + j * step];
+    k = 0;
+    for (i = 0; i < step; i++) {
+        uint32_t w = (uint32_t)(uint16_t)(tex * i) << 16 | (uint16_t)(tex * (step - 1));
+        for (j = 0; j < step; j++, w -= tex)
+            st[k++] = w;
+    }
+    for (i = 0; i < norder; i++, count++) {
+        tr[count].v[0] = order[i][0];
+        tr[count].v[1] = order[i][1];
+        tr[count].v[2] = order[i][2];
+    }
+    return rg_finish(f, pos, nv, col, st, tr, count);
+}
+
+static inline unsigned rd8b(const struct hle_task *t, uint32_t a) { return (hle_rd32(t, a & ~3u) >> (24 - 8 * (a & 3))) & 255; }
+
+static int rogue_patch(struct rogue *f, unsigned s1)
+{
+    struct hle_task *t = f->g.t;
+    unsigned off = s1 - f->g.L->cmd_lo, mode, sub;
+    uint32_t p[10];
+    struct rg_tri tr[64];
+    int count = 0, i, k, rc;
+    if (s1 + 40 > f->g.L->cmd_hi)
+        return -1;
+    for (i = 0; i < 10; i++)
+        p[i] = fac5_chunk_word(&f->g, off + 4 * (unsigned)i);
+    mode = (p[0] >> 8) & 255;
+    sub = p[0] & 255;
+    if (mode == 0 && sub == 0) {
+        static const uint8_t order[32][3] = { { 0, 6, 1 }, { 0, 5, 6 }, { 1, 7, 2 }, { 1, 6, 7 }, { 2, 8, 3 }, { 5, 11, 6 }, { 2, 7, 8 }, { 5, 10, 11 }, { 3, 9, 4 }, { 3, 8, 9 }, { 6, 12, 7 },
+            { 6, 11, 12 }, { 10, 16, 11 }, { 7, 13, 8 }, { 10, 15, 16 }, { 7, 12, 13 }, { 8, 14, 9 }, { 11, 17, 12 }, { 8, 13, 14 }, { 11, 16, 17 }, { 15, 21, 16 }, { 12, 18, 13 },
+            { 15, 20, 21 }, { 12, 17, 18 }, { 13, 19, 14 }, { 16, 22, 17 }, { 16, 21, 22 }, { 13, 18, 19 }, { 17, 23, 18 }, { 17, 22, 23 }, { 18, 24, 19 }, { 18, 23, 24 } };
+        static const int o1h[2][3] = { { 1, 3, 0 }, { 3, 5, 2 } }, o1c[2][3] = { { 0, 2, 1 }, { 2, 4, 3 } }, o1t[2][3] = { { 0, 10, 5 }, { 10, 20, 15 } };
+        static const int o2h[2][3] = { { 21, 23, 20 }, { 23, 25, 22 } }, o2c[2][3] = { { 20, 22, 21 }, { 22, 24, 23 } }, o2t[2][3] = { { 4, 9, 14 }, { 14, 19, 24 } };
+        static const int o3h[2][3] = { { 1, 11, 4 }, { 11, 21, 14 } }, o3c[2][3] = { { 0, 10, 5 }, { 10, 20, 15 } }, o3t[2][3] = { { 0, 1, 2 }, { 2, 3, 4 } };
+        static const int o4h[2][3] = { { 5, 15, 8 }, { 15, 25, 18 } }, o4c[2][3] = { { 4, 14, 9 }, { 14, 24, 19 } }, o4t[2][3] = { { 22, 24, 23 }, { 20, 22, 21 } };
+        static const int w5h[8][3] = { { 1, 13, 7 }, { 3, 13, 6 }, { 3, 15, 9 }, { 11, 13, 10 }, { 13, 15, 12 }, { 11, 23, 17 }, { 13, 23, 16 }, { 13, 25, 19 } };
+        static const int w5c[8][3] = { { 0, 12, 6 }, { 2, 12, 7 }, { 2, 14, 8 }, { 10, 12, 11 }, { 12, 14, 13 }, { 10, 22, 16 }, { 12, 22, 17 }, { 12, 24, 18 } };
+        uint32_t cd[25], ca = p[3] & 0xffffff, ha = p[2] & 0xffffff;
+        uint16_t d[26] = { 0 };
+        for (i = 0; i < 25; i++) {
+            int8_t v = (int8_t)rd8b(t, ha + (unsigned)i);
+            cd[i] = hle_rd32(t, ca + 4 * (unsigned)i);
+            d[i ^ 1] = (uint16_t)((v & 0xff) << 4 | (v < 0 ? 0xf000 : 0));
+        }
+        rg_opt(p[1], 0xff00, 0x0100, d, cd, o1h, o1c, 2, o1t, 2, tr, &count);
+        rg_weight((uint16_t)p[6], d, cd, o1h, o1c, 2);
+        rg_opt(p[1], 0xff, 0x01, d, cd, o2h, o2c, 2, o2t, 2, tr, &count);
+        rg_weight((uint16_t)(p[7] >> 16), d, cd, o2h, o2c, 2);
+        rg_opt(p[1], 0xff000000u, 0x01000000u, d, cd, o3h, o3c, 2, o3t, 2, tr, &count);
+        rg_weight((uint16_t)p[5], d, cd, o3h, o3c, 2);
+        rg_opt(p[1], 0xff0000, 0x010000, d, cd, o4h, o4c, 2, o4t, 2, tr, &count);
+        rg_weight((uint16_t)(p[6] >> 16), d, cd, o4h, o4c, 2);
+        rg_weight((uint16_t)(p[5] >> 16), d, cd, w5h, w5c, 8);
+        rc = rg_grid_draw(f, p, 5, d, cd, tr, count, order, 32);
+    } else if (mode == 0 && sub == 1) {
+        static const uint8_t order[8][3] = { { 0, 3, 4 }, { 0, 4, 1 }, { 1, 4, 5 }, { 1, 5, 2 }, { 3, 6, 7 }, { 3, 7, 4 }, { 4, 7, 8 }, { 4, 8, 5 } };
+        static const int o1h[1][3] = { { 1, 3, 0 } }, o1c[1][3] = { { 0, 2, 1 } }, o1t[1][3] = { { 0, 6, 3 } };
+        static const int o2h[1][3] = { { 7, 9, 8 } }, o2c[1][3] = { { 6, 8, 7 } }, o2t[1][3] = { { 2, 5, 8 } };
+        static const int w2h[1][3] = { { 7, 9, 6 } };
+        static const int o3h[1][3] = { { 1, 7, 2 } }, o3c[1][3] = { { 0, 6, 3 } }, o3t[1][3] = { { 0, 1, 2 } };
+        static const int o4h[1][3] = { { 3, 9, 4 } }, o4c[1][3] = { { 2, 8, 5 } }, o4t[1][3] = { { 6, 8, 7 } };
+        static const int w5h[1][3] = { { 1, 9, 5 } }, w5c[1][3] = { { 0, 8, 4 } };
+        uint32_t cd[32] = { 0 }, end = ((p[4] & 0xffff) + 0x13) & 0xff0, o = p[3] & 7, size, ca, hs, ha, at, q;
+        uint16_t d[64] = { 0 };
+        int nc = 0;
+        if (end < o)
+            return -1;
+        size = (end - o) / 4;
+        ca = (p[3] & 0xfffff8) + o;
+        for (q = 0; nc + 3 <= 32;) {
+            cd[nc++] = hle_rd32(t, ca + 4 * q), q += 2;
+            cd[nc++] = hle_rd32(t, ca + 4 * q), q += 2;
+            cd[nc++] = hle_rd32(t, ca + 4 * q), q += 6;
+            if (size <= q)
+                break;
+        }
+        hs = ((p[4] >> 16) + 0x16) & 0xff0;
+        ha = p[2] & 0xfffff8;
+        at = p[2] & 7;
+        for (i = 0; i < 64;) {
+            for (k = 0; k < 3 && i < 64; k++, i++, at += 2) {
+                int8_t v = (int8_t)rd8b(t, ha + at);
+                d[i ^ 1] = (uint16_t)((v & 0xff) << 4 | (v < 0 ? 0xf000 : 0));
+            }
+            at += 4;
+            if (hs <= at)
+                break;
+        }
+        rg_opt(p[1], 0xff00, 0x0200, d, cd, o1h, o1c, 1, o1t, 1, tr, &count);
+        rg_weight((uint16_t)p[6], d, cd, o1h, o1c, 1);
+        rg_opt(p[1], 0xff, 0x02, d, cd, o2h, o2c, 1, o2t, 1, tr, &count);
+        rg_weight((uint16_t)(p[7] >> 16), d, cd, w2h, o2c, 1);
+        rg_opt(p[1], 0xff000000u, 0x02000000u, d, cd, o3h, o3c, 1, o3t, 1, tr, &count);
+        rg_weight((uint16_t)p[5], d, cd, o3h, o3c, 1);
+        rg_opt(p[1], 0x00ff0000, 0x00020000, d, cd, o4h, o4c, 1, o4t, 1, tr, &count);
+        rg_weight((uint16_t)(p[6] >> 16), d, cd, o4h, o4c, 1);
+        rg_weight((uint16_t)(p[5] >> 16), d, cd, w5h, w5c, 1);
+        rc = rg_grid_draw(f, p, 3, d, cd, tr, count, order, 8);
+    } else if (mode == 2) {
+        uint16_t sp = (uint16_t)p[9], y0 = (uint16_t)((p[8] & 0xffff) << 4), x0 = (uint16_t)(p[8] >> 16), z0 = (uint16_t)(p[9] >> 16);
+        uint16_t hh[4] = { (uint16_t)(p[1] >> 16), (uint16_t)p[1], (uint16_t)(p[2] >> 16), (uint16_t)p[2] }, dx[4] = { 0, sp, 0, sp }, dz[4] = { 0, 0, sp, sp };
+        uint32_t tex = (uint16_t)p[7], col[4] = { p[3], p[4], p[5], p[6] }, st[4] = { tex, tex | tex << 16, 0, tex << 16 };
+        struct f3d_vin pos[4];
+        memset(pos, 0, sizeof(pos));
+        for (i = 0; i < 4; i++) {
+            pos[i].x = (int16_t)(uint16_t)(x0 + dx[i]);
+            pos[i].y = (int16_t)(uint16_t)(y0 + hh[i]);
+            pos[i].z = (int16_t)(uint16_t)(z0 + dz[i]);
+        }
+        tr[0].v[0] = 0, tr[0].v[1] = 1, tr[0].v[2] = 3;
+        tr[1].v[0] = 0, tr[1].v[1] = 3, tr[1].v[2] = 2;
+        rc = rg_finish(f, pos, 4, col, st, tr, 2);
+    } else
+        return -1;
+    if (rc != HLE_OK)
+        return rc;
+    REG(f, FAC5_S1) = s1 + 40;
     return HLE_OK;
 }
 
@@ -399,6 +721,15 @@ static int rogue_loop(struct rogue *f)
                 }
                 break;
             }
+            case H_PATCH:
+                rc = f->nopatch ? -1 : rogue_patch(f, s1);
+                if (rc == -1) {
+                    int r = rogue_interp(f);
+                    if (r)
+                        return r;
+                    continue;
+                }
+                break;
             case H_VTX:
                 rc = f->novtx ? -1 : rogue_vtx(f, w0, w1);
                 if (rc == -1) {
@@ -477,6 +808,7 @@ static int rogue_run(struct hle_task *t, const struct hle_ucode *u)
     f.g.L = &f.lay;
     f.trace = getenv("HLE_ROGUE_TRACE") != NULL;
     f.novtx = getenv("HLE_ROGUE_NOVTX") != NULL;
+    f.nopatch = getenv("HLE_ROGUE_NOPATCH") != NULL;
     f.notri = getenv("HLE_ROGUE_NOTRI") != NULL;      /* (development: the triangle commands on the microcode's own code) */
     rc = rogue_loop(&f);
     if (rc == FAC5_ENDED)

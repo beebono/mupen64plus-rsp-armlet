@@ -211,5 +211,9 @@ field), the geometry mode, the texture state, the moveword (0xbc), the matrix (0
 `fac5_vertices`, Indiana Jones' transform without its offset) in C; the triangle commands 0xbf / 0xb4 in C unless a triangle needs the clipper (then the whole command runs on the microcode's code); patches (0x05) and sprites
 (0xbd) on the microcode's code, with the triangles they and the clipper reach handed to the plain kernel (`tri_hook`). Three things the exactness of the rest needed: the loop polls SP_STATUS through the JIT's own counters for every command (its idle-poll tracker took a sub-list called again and again for a
 wait loop when only the bridged commands polled), the return-address registers are left as the loop's code leaves them (a bridged command saves and uses them), and the DMA registers end as the microcode's last DMA.
-State (docs/testing.md): the pictures are those of the reference on the desktop and on the rgdsplus; on the desktop it costs about half the JIT, on the rgdsplus 13 % more than the JIT, because of what the patches still run on the interpreter.
+The patches (0x05: a chain of the overlays 12 to 36 that builds a 5 x 5 or 3 x 3 height grid or a quad, transforms it with the vertex command's code and draws its triangles) are C since 2026-11-30 (`rogue_patch`), adapted
+from armN64's reading of them, not from the code: the heights, their edge options and weights, the lattice, the colours, and the triangles through the plain kernel. Against the microcode's output 99 % of a sampled task's
+triangles are byte-identical but their order inside a patch is not the microcode's (its rule is not found; the generation order is used), which shows as thin slivers where patches overlap. State (docs/testing.md):
+on the rgdsplus 15 % less RSP time than the JIT, pictures identical but for those slivers and a dithered hologram's noise. Open before it can be the default: the order, the sprites (still on the microcode's code), a run
+into a mission.
 
