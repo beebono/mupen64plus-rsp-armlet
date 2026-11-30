@@ -14,7 +14,7 @@ module, with a place to put native replacements for the slow parts of the graphi
   `armlet-native-replay` does the same offline from captured snapshots.
 - **Native graphics** ([design](docs/design.md#task-level-native-path)): a graphics task whose ucode has a task-level front-end runs as C / NEON instead of on the JIT.
   Data-driven front-ends cover F3D (and the 2.0H Sprite2D builds), F3DEX 1.x (and S2DEX 1.x and the 1.x Rej builds, as modes of it), F3DEX2 (with its dialects, incl. the Rej / LX2 builds) and S2DEX 2.x, plus hand-written ones for
-  Diddy Kong Racing / Jet Force Gemini, Indiana Jones, ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles) and T3DUX with Dark Rift's relative of it (the object loop). Anything a front-end cannot prove exact declines to the JIT, task by task.
+  Diddy Kong Racing / Jet Force Gemini, Indiana Jones, ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles), T3DUX with Dark Rift's relative of it (the object loop), Factor 5's first microcode (Rogue Squadron) and Boss Game Studios' (World Driver Championship, Stunt Racer 64: graphics and audio in one task). Anything a front-end cannot prove exact declines to the JIT, task by task.
 - **Probe and latch** ([design](docs/design.md#the-probe-and-the-ucode-cache)): a ucode with no table entry is derived from its own text, probed against the JIT
   with canned display lists, then validated on real tasks by a background thread; it runs natively only once it has latched, and a mismatch takes it back to the JIT.
   What it learned is kept in `armlet-ucode.cache` in the config directory.

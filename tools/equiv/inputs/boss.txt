@@ -1,0 +1,12 @@
+# menus: START, A and Down in turn; then START / A; then, per 600 polls, Down twice and A four times (a menu's third entry, then confirmations)
+360 3000 %120 0 3 START
+360 3000 %120 40 43 A
+360 3000 %120 80 83 DD
+3000 6000 %90 0 3 START
+3000 6000 %90 45 48 A
+6000 99999 %600 0 3 DD
+6000 99999 %600 60 63 DD
+6000 99999 %600 200 203 A
+6000 99999 %600 320 323 A
+6000 99999 %600 440 443 A
+6000 99999 %600 560 563 A

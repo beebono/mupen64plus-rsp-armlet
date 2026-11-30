@@ -87,6 +87,8 @@ struct hle_family {
     /* PRSP_POLL_IDLE (docs/design.md, "Waits for the CPU"): a family that can take a task up again after the JIT's idle-poll cut, and can end a call there itself, gives the pc the
      * cut leaves (the wait pc of the build, or 0: none); dispatch then offers a call that starts there to run(), with t->start_pc != 0. NULL: not resumable. */
     unsigned (*wait_pc)(const struct hle_ucode *u, const uint32_t *imem);
+    /* a family with more than one such pc (Boss Game: the wait for SIG0 and the wait for the signal's acknowledge): whether `pc` is one of them; NULL: wait_pc's only */
+    int (*is_wait)(const struct hle_ucode *u, const uint32_t *imem, unsigned pc);
     /* the call at the wait pc when nothing changed since the cut, without the framework's snapshot and commit: 1 = done (the state is what the JIT's idle slice leaves), 0 = run() */
     int (*idle)(struct hle_task *t, const struct hle_ucode *u);
     /* a yielded task's resume (OSTask flags bit 0: the boot code restores the state the yield saved) may run natively: run() runs the boot code on the interpreter */

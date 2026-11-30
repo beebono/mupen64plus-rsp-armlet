@@ -261,6 +261,8 @@ extern "C" int hle_rsp_run(struct hle_task *t, struct hle_cpu *c)
 							{ // the JIT's idle cut (PRSP_POLL_IDLE): RSP_MFC0 has put the status read into rt; the call ends here, at the next instruction (the target of the branch this is the delay slot of)
 								r[0] = 0;
 								hle_cut(t, pending ? ptarget : next);
+								if (__builtin_expect(g_prof_on, 0))
+									prof_dump();
 								return HLE_OK;
 							}
 							return hle_decline(t, "SP_STATUS polled too often (the JIT would halt)");

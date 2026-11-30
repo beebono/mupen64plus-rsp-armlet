@@ -1237,7 +1237,7 @@ static int hle_run_locked(struct armlet_ctx *c, const struct hle_ucode *uc)
     init_once();
     if (resume) {
         unsigned wp = uc->fam->wait_pc ? uc->fam->wait_pc(uc, K.v.imem) : 0;
-        if (!wp || wp != (*c->rsp.SP_PC_REG & 0xfff))     /* (not a call the family can take up: the JIT's, uncounted) */
+        if (!wp || (uc->fam->is_wait ? !uc->fam->is_wait(uc, K.v.imem, *c->rsp.SP_PC_REG & 0xfff) : wp != (*c->rsp.SP_PC_REG & 0xfff)))     /* (not a call the family can take up: the JIT's, uncounted) */
             return 0;
         K.resumes++;
     } else if ((armlet_dmem32(c, ARMLET_TASK_FLAGS) & 1) && !uc->fam->yield_ok) {

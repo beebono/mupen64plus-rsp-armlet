@@ -1703,3 +1703,43 @@ the texture steps that are one unit off, not visible at normal scale.
 
 Rogue Squadron's record is native by default from here on (`HLE_ROGUE_JIT=1` for the JIT; the runs above were made with `HLE_ROGUE_DEV=1`, the switch of that time). Still owed: a hand-guided run into a mission (terrain in play, the clipper under load); the automated runs reach the title, the intro and the hangar.
 
+
+## Boss Game Studios: World Driver Championship, Stunt Racer 64 (2026-11-30; docs/ucode-boss.md)
+
+Front-end `hle_boss.c`. Judged as the other custom microcodes are since Factor 5: by its pictures and its stability, not by the RDP bits; the audio commands are held to the microcode's bits.
+
+**Getting there.** Both games stop at a "no Controller Pak" prompt that the built-in pad script answers with "try again" for ever, and the first captures (7000 frames) saw menus only. `tools/equiv/inp_det.c` takes a script
+now (`INP_DET_SCRIPT=<file>`, lines `FROM TO [%PERIOD LO HI] KEY...`); `tools/equiv/inputs/boss.txt` gets World Driver Championship into a practice race by frame 6000 (the car stands on the track) and Stunt Racer 64 into
+its menus with a 3D model. A race of Stunt Racer 64 was not reached.
+
+Captures (`HLE_BOSS_JIT=1` + `ARMLET_HLE_CAPTURE`; a capture is the first call of a task, to the wait for SIG0, which every captured task has): `cap` 2 x 272 (the built-in script, 2D only), `cap2` 485 + 177
+(12000 frames, menus with models), `cap3` 500 + 132 (`boss.txt`, 15000 frames, World Driver's race). The snapshots do not replay the audio state exactly: a voice's state is written to RDRAM and read back within
+the task, and the capture holds one copy of a row: the decoded samples at DMEM 0 .. 0x430 differ from the JIT's in a replay whichever code runs (the microcode's own on the interpreter too). The audio is checked
+in the running game and by `HLE_BOSS_CHECK`.
+
+| check | result |
+|---|---|
+| `armlet-native-replay`, all 1838 captures | 0 declined; the RDP stream equal in the 843 tasks without triangles, different in the others (the triangles) |
+| triangles against the microcode's (`tools/hle/boss_tricmp.py`, 5892 of 20 tasks) | none identical; edge and colour coefficients: median difference 0 to 2 units of 2^-16; s, t and w differ by the microcode's reciprocal error (0.07 %, all three alike); the direction bit differs in 113 (vertices of equal y, sorted the other way) |
+| audio commands, `HLE_BOSS_CHECK=1` on `cap2` + `cap3` (59 378 decodes, 59 378 mixes) | 0 differ |
+| mutations 801 (decode), 802 (mix) with `HLE_BOSS_CHECK=1` on 20 tasks | 800 reports each |
+| 15000 frames on the desktop, `armlet-hle` against `HLE_BOSS_JIT=1`, `boss.txt` | Stunt Racer 64: 14271 of 14272 tasks and all 14352 continued calls native, none declined; World Driver Championship: 3775 of 3776 and 4108 (the count is printed as a task starts: the one missing is the task that follows). Audio byte-identical (22.0 MB each). The picture of frame 15000 differs in 4.9 % of the pixels in both games, by at most 17 levels (Stunt Racer) and 41 (World Driver; 8 pixels by more than 32): texel-edge and dither noise, nothing the eye finds side by side. Earlier frames of the 12000-frame runs: 0.5 to 4 % of the pixels |
+| other families after the framework changes (`is_wait`, the interpreter's profile at a cut): Rogue Squadron 191, Naboo 500 (tracked), SpaceStation 177, Exotica 258, `bc/cap` 351 | as with the build before (75 differing by design, 22 declined, all equal, all equal, as before) |
+
+rgdsplus (RK3566, `performance` governor, the CFW's core, `tools/equiv/host.sh`, `boss.txt`; total RSP time of the run, which includes the video plugin's work on the lists: 18.0 s of it in World Driver's 9000 frames,
+on both sides):
+
+| game, frames, build | RSP ms | emulation thread CPU ms |
+|---|---|---|
+| World Driver Championship, 9000, JIT (`ARMLET_GFX=lle`) | 39444, 39427 | 67275, 67434 |
+| World Driver Championship, 9000, native | 29735, 29770, 29734 | 58021, 57916, 57921 |
+| Stunt Racer 64, 6000, JIT | 14793 | 31150 |
+| Stunt Racer 64, 6000, native | 9954 | 26377 |
+
+25 % and 33 % less RSP time (45 % less of World Driver's without the video plugin's share). How it got there, World Driver's 9000 frames: 38.6 s with the audio commands in C but every call through the framework; 31.9 s with
+`boss_idle` (the CFW's core calls the RSP 62 times a frame during the wait for SIG0: 515 000 of the run's 560 000 calls); 29.7 s with the RDP output in blocks instead of a flush per object and the mix done per stereo
+frame. With the audio commands on the interpreter the native path was slower than the JIT (24.6 s against 19.7 s over 5000 frames): they are 97 % of the instructions the main list runs outside the triangles. `perf` in the
+race: the plugin is 17 % of the emulation thread's samples, the video plugin 27 %, the CPU's dynarec 22 %.
+
+Not checked: a race of Stunt Racer 64; a scene that sends the transform, lighting or direction commands (0x0c, 0x14 / 0x16, 0x18: on the interpreter, never in a captured task); the switch to the sub list inside the object
+walk (it needs SIG0 before the main list ends; every captured task reached the wait first); the rg35xxsp and the duolite.
