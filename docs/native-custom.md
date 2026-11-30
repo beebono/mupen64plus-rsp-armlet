@@ -2,7 +2,8 @@
 
 Three games run a microcode of their own (no banner, no relative among the registered builds: [ucode-survey.md](ucode-survey.md)). Their command sets and arithmetic are written down in
 [ucode-rare.md](ucode-rare.md) (Diddy Kong Racing and Jet Force Gemini) and [ucode-indy.md](ucode-indy.md) (Indiana Jones and the Infernal Machine). This page is about how they run natively, what
-was tested and what is left on the JIT.
+was tested and what is left on the JIT. It is the state of October 2026. Since then: Indiana Jones draws with a plain triangle path by default (not bit-exact; `HLE_INDY_TRACKED=1` is the exact path the numbers and
+gates below belong to), Battle for Naboo runs on the same front-end, and Rogue Squadron and Boss Game Studios' microcode have front-ends of their own ([ucode-indy.md](ucode-indy.md), [ucode-boss.md](ucode-boss.md)).
 
 ## Resident Evil 2 is not a custom microcode
 
@@ -40,7 +41,7 @@ for perturbed and synthetic snapshots) and `armlet_hle_harness_jit`.
 |---|---|---|
 | Diddy Kong Racing | all 1663 tasks (and 3903 of 3904 in 9000 frames; the last task of a run is not counted) | nothing in the scripted run; see ucode-rare.md section 8 for what would decline |
 | Jet Force Gemini | all 1791 tasks (4415 of 4416 in 9000 frames) | the same |
-| Indiana Jones and the Infernal Machine | 746 of 1984 tasks (38 %; 2445 of 5184 in 9000 frames, 47 %) | by design: a textured triangle with geometry mode bit 12 (1085 tasks in 3700 frames; its junk lanes are carried vector state, ucode-indy.md section 7), commands the loop does not implement (147), a triangle the clipper discards (5), clipping with fog, overlay images that were not seen (later scenes: 1322 more in 9000 frames) and the corners of ucode-indy.md section 7 |
+| Indiana Jones and the Infernal Machine (2026-10, the exact path) | 746 of 1984 tasks (38 %; 2445 of 5184 in 9000 frames, 47 %) | by design: a textured triangle with geometry mode bit 12 (1085 tasks in 3700 frames; its junk lanes are carried vector state, ucode-indy.md section 7), commands the loop does not implement (147), a triangle the clipper discards (5), clipping with fog, overlay images that were not seen (later scenes: 1322 more in 9000 frames) and the corners of ucode-indy.md section 7 |
 
 Indiana Jones's microcode keeps junk in vector registers between commands and the output depends on it in two cases; those tasks decline instead of guessing, and the front-end is exact for the rest.
 Resident Evil 2: see above, nothing here.
@@ -92,7 +93,7 @@ The perturbed and synthetic runs and the poison runs found four differences in t
 
 `armlet-native-replay --bench` on captured tasks (scalar x86 build, JIT time / native time): Diddy Kong Racing 2.4 to 3.4x, Indiana Jones tasks 2.7 to 3.0x. The aarch64 devices were not measured; the
 expectation from the F3D / F3DEX measurements (docs/ucode-f3d.md) is a gain of the same order or larger there, since the JIT's vector operations are helper calls on both architectures;
-`GfxMode = hle` is opt-in until it is measured.
+`GfxMode = hle` was opt-in when this was written (it is the default since 2026-10-17).
 
 ## Reproduce
 

@@ -1,6 +1,6 @@
 # Design
 
-arMLEt is a Mupen64Plus RSP plugin that puts rsp-hle and parallel-rsp in one module and leaves a hook where native graphics handlers will go.
+arMLEt is a Mupen64Plus RSP plugin that puts rsp-hle and parallel-rsp in one module with task-level native graphics front-ends for the microcodes it knows and the JIT as fallback and reference.
 This page describes what is there; [testing.md](testing.md) shows that it behaves like the two-module pairing it replaces.
 
 ## Why
@@ -9,8 +9,8 @@ On the aarch64 handhelds a part of every frame goes to the RSP running the graph
 Lightning JIT, ahead of the RDP plugin ([foir](../../mupen64plus-rdp-foir)). Replacing that with native code (vertex transform and lighting,
 clipping, triangle setup written for NEON) would be much cheaper, but a native version of a ucode has to produce exactly the RDP command
 stream and RSP state the LLE run produces, or be correct enough to accept. That needs a safe place to plug it in, with the JIT as fallback and
-as the bit-exact reference to compare against. arMLEt is that place. With `GfxNative = off` (the default) the plugin is a drop-in for
-`mupen64plus-rsp-hle` + `RspFallback = parallel-rsp`; the routine hook is described under [Native routines](#native-routines).
+as the bit-exact reference to compare against (the Factor 5 and Boss Game front-ends are the exception: judged by pictures, audio and stability). arMLEt is that place. With `GfxMode = lle` the plugin is a drop-in for
+`mupen64plus-rsp-hle` + `RspFallback = parallel-rsp`; `GfxMode = hle`, the default, adds the front-ends; the routine hook (`GfxNative`, off by default) is described under [Native routines](#native-routines).
 
 ## Flow of one RSP task
 
@@ -19,7 +19,7 @@ core: DoRspCycles
   plugin.c            hle_execute(&ctx.hle)                        rsp-hle's task detection (cached per ucode address)
     audio ABI1/2/3, nead, MusyX, JPEG, video, HVQM, cic x105        run as HLE inside rsp-hle's own code, set TASKDONE|BROKE|HALT
     graphics task (type 1), any unknown ucode, nead "mats"/"efz"    rsp-hle calls HleForwardTask()          <- hle_glue.c
-      dispatch.c        armlet_gfx_try_native(ctx)                   GfxMode=hle only; false today
+      dispatch.c        armlet_gfx_try_native(ctx)                   GfxMode=hle only; true when a front-end ran the task
       rdp_defer.c       armlet_rdp_defer_task_begin()                 is it a graphics ucode of a known family? then ProcessRdpList is deferred
       hle_glue.c        parallelRSPDoRspCycles(~0u)                  parallel-rsp's JIT runs the ucode
                         (cp0.cpp: SP DMA, the ProcessRdpList callback = rdp_defer.c's, interrupts; the fork's flush hooks)
@@ -89,7 +89,7 @@ What needs no trigger, and why:
 - **The order of the RDP's work against the ucode's other effects**: the RDP reads and writes RDRAM (textures, the frame buffer, Z); the RSP's DMA reads and writes touch RDRAM too. A deferred
   list sees RDRAM as it is at the flush, so the argument needs that no RSP DMA changes anything the pending lists read or write, and that no RSP DMA read sees what pending lists
   would have written. The DMA-write case that is certain, the output buffer itself, is the overlap trigger. For the rest the module relies on what the ucodes do: it defers only in tasks whose
-  ucode text carries an `F3D` / `F3DEX` / `F3DEX2` family banner (`gfx_ucode.c`; Worms and other ucodes without one are passed through, except Diddy Kong Racing, Jet Force Gemini and Indiana Jones in `GfxMode = hle`, whose microcodes have a task-level front-end: [native-custom.md](native-custom.md)). Those ucodes
+  ucode text carries an `F3D` / `F3DEX` / `F3DEX2` family banner (`gfx_ucode.c`; Worms and other ucodes without one are passed through, except the banner-less microcodes that have a task-level front-end in `GfxMode = hle`: Rare's, Factor 5's, Boss Game's, ZSortp, T3DUX; [native-custom.md](native-custom.md), [ucode-indy.md](ucode-indy.md), [ucode-boss.md](ucode-boss.md)). Those ucodes
   write RDRAM only for the output buffer, the yield area and a few small blocks (Banjo-Kazooie and Banjo-Tooie write 0x48 to 0x1b0 bytes at low addresses, a few times per task), and read
   display lists, vertices and matrices, not what the RDP rendered. This is an assumption about the ucode, not something the module checks. What backs it: in the survey of
   [testing.md](testing.md) (63 ROMs, `RdpCoalesceBytes` at the default and at its maximum of 1 MiB) all of RDRAM, hashed after every `DoRspCycles`, is identical with and without coalescing (three games whose RDRAM is not deterministic even without it show no difference in everything else).
@@ -247,7 +247,7 @@ by the JIT; the JIT stays the reference and the fallback. Nothing of this runs w
 found by the ucode id): the layout offsets, flags, the variants within the family (`vtx_variant`, `tri_variant`, `clip_variant`), the family's own constants (`fam_data`), and the DMEM ranges
 that are dead at the end of a task. The shared library is the fixed-point arithmetic of the RSP as plain integer functions (`hle_fx.h`; the closed forms and their test,
 `tools/hle/prim_test.c`, are Fleet B's: 0 failures over 200 000 trials x 8 lanes against the exact VU instruction sequences, and a mutation check) and the task framework. F3DEX2 is the first
-family (`hle_f3dex2.c`): its four builds (Donkey Kong 64, Paper Mario, Ocarina of Time, Pokemon Snap) are tables, and its `run()` is the native front-end described under "The F3DEX2 front-end" below; the interpreter below is its exact reference.
+family (`hle_f3dex2.c`): its first four builds (Donkey Kong 64, Paper Mario, Ocarina of Time, Pokemon Snap; the dialects came later, `hle_f3dex2_dialects.c`) are tables, and its `run()` is the native front-end described under "The F3DEX2 front-end" below; the interpreter below is its exact reference.
 The F3DEX 1.x front-end (`f3dex.c`) is data-driven the same way (since 2026-10-17): a build is `struct f3dex1_build` (`f3dex_bld.h`: the DMEM layout, the handler pcs, the reject mask, the NoN / LX / G_CULLDL
 variants), the commands go through the build's own handler tables in DMEM, and nothing tests which build it is ([native-f3dex.md](native-f3dex.md) section 3). So is the F3D front-end (`f3d.c`): a build is
 `struct f3d_build` (`f3d_bld.h`: the DMEM layout with G_VTX's return slot, the handler pcs with the loop head and the exit BREAK, the reject / clip / G_CULLDL masks, the attributes for Pilotwings' clip flag
@@ -378,7 +378,7 @@ that the build before it left in ranges it declares dead and does not keep exact
 
 **Environment.** `ARMLET_HLE_VERIFY` (`1`, `jit`, `interp`), `ARMLET_HLE_EXACT` (the exact-events compare and the DMA-for-DMA front-end), `ARMLET_HLE_INTERP`, `ARMLET_HLE_STATS` (counts, decline reasons, time), `ARMLET_HLE_POISON`,
 `ARMLET_DMEM_POISON`, `ARMLET_HLE_ABORT`, `ARMLET_HLE_QUIET`, `HLE_FX2_SCALAR` (the scalar forms), `HLE_F3_PROF` (ticks per command kind and the G_VTX commands by vertex count, on stderr), `HLE_F3_TRACE` (every command and triangle), `HLE_F3_WATCH=<addr>` (a DMEM halfword,
-after every command that changes it), `HLE_DUMP_IMEM=<file>`, `HLE_DUMP_STREAM=<file>` (the native side's RDP stream), `HLE_DMEM_ALL` (list every differing DMEM byte), `HLE_RSP_TRIPC=<pc>` (the interpreter prints the three vertex slots at a triangle entry), `HLE_RSP_DEBUG=<n>` (the first n interpreted instructions), `HLE_RSP_TRACE` (every interpreted instruction with the vector register it wrote), `HLE_RSP_WATCH=<addr>` (every change of
+after every command that changes it), `HLE_DUMP_IMEM=<file>`, `HLE_DUMP_STREAM=<file>` (the native side's RDP stream), `HLE_DMEM_ALL` (list every differing DMEM byte), `HLE_RSP_DEBUG=<n>` (the first n interpreted instructions), `HLE_RSP_TRACE` (every interpreted instruction with the vector register it wrote), `HLE_RSP_WATCH=<addr>` (every change of
 a DMEM byte, with the pc), `HLE_RSP_PROFILE` (executions per pc, `PROF pc count` lines on stderr at the end of every task).
 
 **Waits for the CPU (`PRSP_POLL_IDLE=N`, F3DEX2 front-end only, 2026-10-18).** Gauntlet Legends' display lists contain a `G_DL` branch to the command itself (`de010000 e0211b58` at 0x211b58): the microcode spins on it until the CPU patches the list.

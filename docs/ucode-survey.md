@@ -71,7 +71,7 @@ Left alone (their closest relative covers under 98%): F3D 2.0D 1d12 / 2f41 (Blas
 F3DEX2 2.03 and the Rej / LX / FLX / BG / L3DEX builds (F-Zero X, Resident Evil 2, Excitebike, Conker, WinBack), S2DEX 1.06 / 1.07, Rare's two, Indiana Jones, Wipeout's L3DEX.
 
 **Generalisation.** For each game, which share of its tasks runs a ucode that is covered, and how many games are covered completely (every ucode that is at least 1% of the game's tasks). "Known" is, in the first
-table, the texts the 23 test-romset games use; in the others the 22 exact ids registered in `src/hle` today (20 of them occur in the survey, as 18 texts).
+table, the texts the 23 test-romset games use; in the others the 22 exact ids registered in `src/hle` at the time (October 2026; 20 of them occur in the survey, as 18 texts).
 
 | tier (a ucode is covered when a known text matches at the tier) | unseen games vs test-romset: mean share of tasks / games of 40 | all 63 games vs registered ids: mean share / games of 63 | unseen only vs registered: mean share / games of 40 |
 |---|---|---|---|
@@ -140,14 +140,14 @@ triangle code that differ for real (F3DEX2 whole family: `G_VTX` / `G_TRI1` / `G
 
 ## Recommendation
 
-Normalised **identification** pays only when it is done per routine / per handler and parameterised; a normalised whole-text hash does not (53 texts become 50). The numbers: against the 22 ids registered today, the exact id covers 26 of the 63 games completely (46.8% of a game's tasks on average);
+Normalised **identification** pays only when it is done per routine / per handler and parameterised; a normalised whole-text hash does not (53 texts become 50). The numbers: against the 22 ids registered then, the exact id covers 26 of the 63 games completely (46.8% of a game's tasks on average);
 matching at L3 with the aligned-word criterion adds 12 games (38 of 63, 66.6%), and tolerating up to about 20 real words (L3 at 98%) 18 games (44 of 63, 74.6%); on the 40 unseen games alone the step is 12 to 24 (every word matched) to 30 (98%).
 Those are the 5 clusters of F3DEX 1.x / F3DEX2 / F3D whose members differ only by relocated jumps, DMEM offsets and a handful of constants, i.e. the families the front-ends already exist for. The step from "claim by id" to "claim a build whose text matches a known build's normalised handlers and
 whose differing words all fall in the masked fields" is therefore worthwhile for the F3DEX2 2.07 / 2.08 cluster (18 games), the F3DEX 1.x EX / NoN and LX clusters (13 and 6 games), the F3DEX2 2.05 / 2.06 / ZEX cluster (5) and the F3D 2.0D / 2.0H cluster (4), if three conditions hold: (1) the build record
 (`struct hle_ucode`: layout, pcs, variants, constants) is **derived** from the aligned words and the data image of the new build instead of written by hand, and the derivation declines on any word outside the permitted fields; (2) a newly seen
 build passes `ARMLET_HLE_VERIFY` and the `tools/equiv` hash stream on at least one game before being admitted to a list, exactly like a hand-registered one (so the games actually gained, 12 to 18 more than today, depend on how many of them run clean); (3) identification
 hashes the full 4 KiB and ignores the data image.
-Not worth it: whole-text hashing; matching across dialects (near-clip against .NoN, LX against EX2, 2.04 against 2.05: the vertex / triangle code differs by 20 to 40 instructions); the S2DEX, Rej / LX2, Rare, Resident Evil 2 and Indiana Jones texts (about 12 games),
+(Written in October 2026; the families called not worth it here all got front-ends later, by hand or by derivation.) Not worth it: whole-text hashing; matching across dialects (near-clip against .NoN, LX against EX2, 2.04 against 2.05: the vertex / triangle code differs by 20 to 40 instructions); the S2DEX, Rej / LX2, Rare, Resident Evil 2 and Indiana Jones texts (about 12 games),
 which need their own kernels in any case. The F3DEX2 2.04 / 2.04H pair (Buck Bumble, Cruis'n World, Kirby, Smash) is the best next hand-written build: it is the largest group at 96% that exact matching and L3 both miss. (Done since: [ucode-f3dex2-dialects.md](ucode-f3dex2-dialects.md) section 5. The "20 to 40 real words" were five differences in
 the vertex stores, the clipper and the lighting overlay, which is not in the 4 KiB the survey dumped, plus the triangle constants of the F3DZEX generation.)
 

@@ -14,20 +14,22 @@ module, with a place to put native replacements for the slow parts of the graphi
   `armlet-native-replay` does the same offline from captured snapshots.
 - **Native graphics** ([design](docs/design.md#task-level-native-path)): a graphics task whose ucode has a task-level front-end runs as C / NEON instead of on the JIT.
   Data-driven front-ends cover F3D (and the 2.0H Sprite2D builds), F3DEX 1.x (and S2DEX 1.x and the 1.x Rej builds, as modes of it), F3DEX2 (with its dialects, incl. the Rej / LX2 builds) and S2DEX 2.x, plus hand-written ones for
-  Diddy Kong Racing / Jet Force Gemini, Indiana Jones, ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles), T3DUX with Dark Rift's relative of it (the object loop), Factor 5's first microcode (Rogue Squadron) and Boss Game Studios' (World Driver Championship, Stunt Racer 64: graphics and audio in one task). Anything a front-end cannot prove exact declines to the JIT, task by task.
+  Diddy Kong Racing / Jet Force Gemini, Factor 5's two microcodes (Rogue Squadron; Indiana Jones and Battle for Naboo), ZSortp (the object walk of Mia Hamm Soccer 64 and the WLS 2000 titles), T3DUX with Dark Rift's relative of it (the object loop) and Boss Game Studios' (World Driver Championship, Stunt Racer 64: graphics and audio in one task). Anything a front-end does not implement declines to the JIT, task by task.
 - **Probe and latch** ([design](docs/design.md#the-probe-and-the-ucode-cache)): a ucode with no table entry is derived from its own text, probed against the JIT
   with canned display lists, then validated on real tasks by a background thread; it runs natively only once it has latched, and a mismatch takes it back to the JIT.
   What it learned is kept in `armlet-ucode.cache` in the config directory.
 
 The output is bit-identical to `mupen64plus-rsp-hle` with `RspFallback = parallel-rsp`
 (`DisplayListToGraphicsPlugin = False`, `AudioListToAudioPlugin = False`): the same RSP state after every task, the same frames, the same audio
-samples (the native paths are held to this by the equivalence gates). Coverage: [docs/ucode-coverage.md](docs/ucode-coverage.md). Method and results:
+samples (the native paths are held to this by the equivalence gates). The exception is the Factor 5 and Boss Game front-ends, whose triangle setup is
+not the microcode's bit for bit: they are held to the reference's pictures (texel-edge differences at most), its audio and its stability
+([options](docs/options.md): `HLE_INDY_TRACKED`, `HLE_ROGUE_JIT`, `HLE_BOSS_JIT` give the exact path or the JIT back). Coverage: [docs/ucode-coverage.md](docs/ucode-coverage.md). Method and results:
 [docs/testing.md](docs/testing.md). Design: [docs/design.md](docs/design.md). Options: [docs/options.md](docs/options.md).
 
 ## Using it
 
 ```sh
-mupen64plus --gfx mupen64plus-rdp-foir.so --rsp mupen64plus-rsp-armlet.so --audio mupen64plus-audio-sdl.so game.z64
+mupen64plus --gfx mupen64plus-rdp-foir.so --rsp mupen64plus-rsp-armlet.so --audio mupen64plus-audio-altru.so game.z64
 ```
 
 No other setting is needed. The config section `Rsp-Armlet` has `GfxMode` (`hle`, the default: native graphics where a front-end exists; `lle`:
@@ -55,17 +57,21 @@ builds the reference pairing that the equivalence tests compare against.
 | path | content |
 |---|---|
 | `src/` | the plugin: API entry (`plugin.c`), config (`config.c`), rsp-hle callbacks and the graphics hand-off (`hle_glue.c`), dispatch and ucode identification, the RDP list coalescing (`rdp_defer.c`) |
-| `src/native/` | native microcode routines: the interface (`native.h`), the framework (`native.c`, registry, verify, statistics, capture), the routines themselves (one file per family) |
+| `src/hle/` | the task-level native graphics path: the framework (`hle_core.c`, `hle_task.c`, the interpreter `hle_rsp.cpp`), the front-ends (`f3d.c`, `f3dex.c`, `hle_f3dex2*.c`, `hle_s2dex2.c`, `hle_rare.c`, `hle_indy.c`, `hle_rogue.c`, `hle_zsortp.c`, `hle_t3dux.c`, `hle_boss.c`), their kernels (`*_fx*.c`), the probe, the derivation and the latch |
+| `src/native/` | the PC-entry hook's framework: the interface (`native.h`), registry, verify, statistics, capture (`native.c`) |
 | `ext/` | submodules: `parallel-rsp` (fork, `m64p-aarch64`), `mupen64plus-rsp-hle` (upstream, pinned) |
 | `cmake/` | source lists and the drift check against the submodules |
 | `src/prof/` | the profiler: per-task statistics, the JIT address map, per-site counts (`ARMLET_PROFILE` builds only) |
 | `scripts/` | `build.sh`, `check-commit.sh` |
 | `tools/equiv/` | the equivalence harness (test plugins, device scripts, comparison) |
 | `tools/session/` | the profiling sessions (runner, device and desktop drivers) and the analysis scripts (timing tables, cost model, perf mapping, native-cost model) |
-| `tools/native/` | the offline harness `replay.c` (snapshots of routine entries, verify, benchmarks), `disasm.py`, `mutcheck.sh` |
+| `tools/native/` | the offline harness `replay.c` (snapshots of routine entries and of whole tasks, verify, benchmarks), `disasm.py`, `mutcheck.sh` |
+| `tools/hle/` | the front-ends' tests: kernel test builds, task generators and fuzzers, the mutation checks (`mutcheck_*.sh`) |
+| `tools/f3d/`, `tools/f3dex/`, `tools/native-f3dex/`, `tools/indy/` | per-family development tools (oracles, synthetic lists, the Indiana Jones overlay scans) |
+| `tools/derive_*`, `tools/ucode_*` | the derivation's reference generators and checks, the ucode survey, dump and coverage runners |
 | `tools/rsp2c/` | `rsp2c.py` (translates a microcode handler into C on the exact vector-unit library: the oracles of the closed forms), `fuzz_snaps.py` and `replay_each.sh` (perturbed task snapshots) |
 | `tools/rare/` | the Diddy Kong Racing / Jet Force Gemini / Indiana Jones tests: synthetic task generators (`synth.py`, `synth_indy.py`), `mutcheck.sh`, `stats.py` ([docs/native-custom.md](docs/native-custom.md)) |
 | `tools/ucodemap/` | `ucodemap.py`: attributes the dynamic instructions of a graphics ucode to routines; `rspdis`, its decoder |
-| `docs/` | design, testing, options, profiling |
+| `docs/` | design, testing, options, profiling, coverage, and a page per microcode family (`ucode-*.md`, `native-*.md`) |
 
 Licence: GPL-2.0-or-later for arMLEt's own code; the binary is effectively GPL-3.0-or-later, see [NOTICE.md](NOTICE.md).

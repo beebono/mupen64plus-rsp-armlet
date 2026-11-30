@@ -1,6 +1,6 @@
 # Indiana Jones and the Infernal Machine's microcode
 
-One build with no version banner (`a6c64e8d82ca6346`; the id is the hash of the first `ucode_size` = 0xec bytes of the text, which are a loader), no data segment, 1682 graphics tasks in the survey's 55 s, every
+One build with no version banner (`a6c64e8d82ca6346`; the id was then the hash of the first `ucode_size` = 0xec bytes of the text, which are a loader; ids cover the whole 4 KiB since 2026-10-16), no data segment, 1682 graphics tasks in the survey's 55 s, every
 graphics task of the game. A Fast3D-style microcode (vertex transform with clip flags, an RDP triangle builder, a display list stack, the F3D opcodes 0xb4 .. 0xbf and the RDP commands as they are) with a
 command encoding of its own and a code image that changes while the game runs. Written from the disassembly (`tools/native/disasm.py`) and checked against the JIT (docs/native-custom.md) on captured tasks and in the game. The native implementation is src/hle/hle_indy.c (this document's sections 6 and 7 are its specification); sections 1 to 5 describe the microcode.
 
@@ -80,7 +80,7 @@ Lighting (overlay 27, op 0x19 with a non-negative factor): section 3 of hle_indy
 ## 7. What stays on the JIT
 
 Unknown overlay images (hashes in hle_indy.c), the overlays that op 0x05 calls other than 24 (36 and 39: section 9), ops other than the table above, a triangle without the shade block, a triangle the clipper discards, the clipper with fog on,
-and the cases of section 8 in which the lanes a command reads from the vector unit are not known.
+and, with `HLE_INDY_TRACKED=1` only, the cases of section 8 in which the lanes a command reads from the vector unit are not known.
 
 ## 8. What the vector unit carries between commands
 
@@ -135,7 +135,7 @@ The emulator reproduces the interpreter's vector registers, accumulator and flag
 **Checks**: docs/testing.md, "Indiana Jones: the carried lanes". The lane check (`HLE_INDY_VXLOG=1`, `tools/indy/vxcheck.py`) compares X at every triangle with the interpreter's registers: it found a wrong lane
 (the point light's unaligned, command-buffer read) that no RDP output showed.
 
-**Cost**: 1.4 to 2.2 times the JIT's speed on four heavy tasks (`--bench`), the generated code not optimised (it runs for every drawn triangle).
+**Cost**: 1.4 to 2.2 times the JIT's speed on four heavy tasks on the desktop (`--bench`; on the A55 this path turned out dearer than the JIT, the last section), the generated code not optimised (it runs for every drawn triangle).
 
 ## 9. The overlays of the later scenes (2026-11-29)
 

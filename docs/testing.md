@@ -1,5 +1,7 @@
 # Testing
 
+*(Exception, since 2026-11-29: the Factor 5 and Boss Game front-ends are not bit-exact by design and are judged by pictures, audio and stability, see their sections at the end; Indiana Jones and Battle for Naboo are compared with `HLE_INDY_TRACKED=1`. The JIT side of a comparison is `ARMLET_GFX=lle`: plain `armlet` runs natively, like `armlet-hle`.)*
+
 arMLEt must behave exactly like the pairing it replaces: **rsp-hle with `RspFallback` = parallel-rsp** (`DisplayListToGraphicsPlugin = False`,
 `AudioListToAudioPlugin = False`). It is tested against that pairing, built from the same two submodule commits with the same toolchain, run
 on the same emulator, video plugin and ROM, and compared on what is observable.

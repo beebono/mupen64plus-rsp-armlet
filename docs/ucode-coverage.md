@@ -1,5 +1,8 @@
 # Native coverage of the graphics tasks: a recount on 64 games
 
+**A record of October and early November 2026, not the current state.** "Today" below is the day of each recount. Since the last one the remaining families got front-ends (Sprite2D, the 1.x Rej / L3DEX line, ZSortp,
+T3DUX, Factor 5, Boss Game); the retail sweep's state is kept in pow2's `docs/game-coverage.md`: 477 of 481 titles on the native path, four small custom microcodes left on the JIT. A new recount has not been run.
+
 How much of the graphics RSP work does the task-level native path (`GfxMode = hle`, [design.md](design.md#task-level-native-path)) take today, and what is left on the JIT? This is a recount on
 `devel` 91d3e2e (the F3DEX2 2.03 entry already unregistered) with a per-ucode counter added for it (`src/ustats.c`, `ARMLET_UCODE_STATS=<file>`; no effect when unset). It replaces the guess that
 [ucode-survey.md](ucode-survey.md) made from the dumps (that one counted texts, this one counts tasks and time), and it is the "hot list" that [ucode-derive.md](ucode-derive.md) is run on. **It was run four times**: before the ucode id fix and the registration of the four derived builds (`devel` 91d3e2e) and after (2026-10-16), after the Rej front-end, and with the shipped defaults on a1d7c0e ([Result in numbers](#result-in-numbers) has all four); the tables below are the second.

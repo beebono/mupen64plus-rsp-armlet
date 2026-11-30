@@ -1,6 +1,6 @@
 # Profiling the graphics microcode
 
-arMLEt runs every graphics task on parallel-rsp's JIT. Before deciding how much of that to replace with native code, the profiler measures
+When this study was made (October 2026) arMLEt ran every graphics task on parallel-rsp's JIT; today that is `GfxMode = lle` and the tasks without a front-end. Before deciding how much of that to replace with native code, the profiler measures
 where the time goes: per game and microcode family, which *routines* of the ucode (vertex transform and lighting, triangle setup, display-list
 control, RDP command copying, command dispatch, DMA) the JIT time belongs to, how much of a frame it is, and what the same work would cost as
 native NEON code. This page describes the profiler, the offline tools and the method, then the results, and ends with the decision table.
@@ -508,7 +508,7 @@ does not depend on them.
 **Recommendation (confidence: high on where the time goes, medium on what native code would save, because of the assumed native cost).**
 
 1. Do the cheap thing first: coalesce the `ProcessRdpList` calls (0.2-0.9 ms per frame in Super Mario 64, Banjo-Kazooie and the Mario Kart 64 race; section above). It needs no microcode knowledge.
-2. **HLE a few hot routines, not the whole display list, as the first native step**: triangle setup and vertex transform per ucode family, through the PC-entry hook. They are about three quarters of the JIT time
+2. *(What happened instead: the project went on to whole-task front-ends, design.md "Task-level native path".)* **HLE a few hot routines, not the whole display list, as the first native step**: triangle setup and vertex transform per ucode family, through the PC-entry hook. They are about three quarters of the JIT time
    for two routines per family, and a routine boundary gives something the whole-DL route cannot have: the JIT is still there to be the oracle. Run both on the same call, compare DMEM and the registers
    (the way the fork's shadow build compares whole tasks), and every native routine is verified call by call, not frame by frame through the RDP output. The cost is the contract: the native routine must leave DMEM (the
    vertex buffer, clip codes, the output buffer pointer) exactly as the ucode would, because JIT code continues from it.
@@ -520,7 +520,7 @@ does not depend on them.
 
 ## What was not measured
 
-- Native code: nothing native exists. The native cost parameters are cycle counts per event, assumed (the earlier study's, re-based on NEON vertex code), not measured; the table brackets them
+- Native code: nothing native existed then. The native cost parameters are cycle counts per event, assumed (the earlier study's, re-based on NEON vertex code), not measured; the table brackets them
   with low and high sets (2x apart). The hook overhead of a PC-entry interception (80-300 ns per native call) is an assumption too.
 - Scenes: the pad script plays about a minute of each game, so menus, cutscenes and the first moments of play; the heaviest 3D scenes of the games are not in the windows. The routine shares are
   stable across scenes (the table), the milliseconds are not. Ocarina of Time, Super Mario 64 and Snap have no or few "clean" tasks at the validation level (see the validation table).
