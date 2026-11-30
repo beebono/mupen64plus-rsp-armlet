@@ -15,6 +15,23 @@ static const struct f3dex2_build l_b_ex2_208 = {
     .head = 0x194, .copy = 0x210, .sync = 0x214, .segcopy = 0x220, .ef = 0x240, .ed = 0x24c, .tri1 = 0x7bc, .tri2 = 0x7b4, .vtx = 0x4f8,
     .mtx = 0x0f0, .geom = 0x1d8, .enddl = 0x1ec, .half2 = 0x200, .modvtx = 0xc80, .culldl = 0xc40, .branchz = 0xc68, .reject_mask = 0x7070, .load_key = 0xcf7664aee1658511ull };
 
+/* F3DEX fifo 2.08 as Cruis'n Exotica has it (docs/ucode-f3dex2-dialects.md): 2.08's code with a command of its own (0xd5: a block of commands DMAed to DMEM and run from there, f3dex2_build.blk),
+ * no G_POPMTX (0xd8 is a no-op), the clipper's vertices and the two output buffers 0x88 higher behind the block's room (the buffers 280 bytes each), and the FIFO bounds as constants in the flush
+ * (0x1f0000 / 0x200000: what the game's OSTask has; f3dex2_run declines another task). The handlers are those of 2.08 at other pcs. */
+static const struct f2_layout l_lay_cx = {
+    .mv = 0x00, .p = 0x40, .mvp = 0x80, .persp_norm = 0xdc, .viewport_scale = 0xe0, .viewport_trans = 0xe8, .clip_ratio = 0x186, .const31 = 0x1b0, .const30 = 0x1c0,
+    .fog_mul = 0x1e0, .fog_ofs = 0x1e2, .texture = 0x1e4, .tex_scale_s = 0x1e8, .tex_scale_t = 0x1ea, .geom = 0x1ec, .mvp_valid = 0x1d9, .lights_valid = 0x1dc, .lights_size = 0x1dd,
+    .light_raw = 0x1f8, .light_base = 0x200, .tg = 0x1d0, .light_scale = 0x1c6, .light_scale_zex = 0x1ce, .vtab = 0x380, .clipmask = 0x3cc, .culltab = 0x3c2, .in = 0x920, .in_end = 0x9c8,
+    .jump_table = 0x36e, .mw_max = 14, .geom_def = F2_GEOM_DEF, .movemem_tab = 0x2f0, .moveword_adj = 10238, .desc_light = 0x410, .desc_clip = 0x418, .clip_planes = 0x180, .clip_masks = 0x3f8, .out_bytes = 280, .out_toggle = 0x258 };
+static const struct f2_pcs l_pcs_cx = { .dl = 0x000, .texture = 0x028, .texrect = 0x02c, .half1 = 0x030, .moveword = 0x038, .popmtx = 0xffff, .movemem = 0x0fc, .omh = 0x120, .oml = 0x124 };
+static const struct f3dex2_build l_b_cx = {
+    .head = 0x194, .copy = 0x27c, .sync = 0x280, .segcopy = 0x28c, .ef = 0x2ac, .ed = 0x2b8, .tri1 = 0x834, .tri2 = 0x82c, .vtx = 0x568,
+    .mtx = 0x0c4, .geom = 0x244, .enddl = 0x258, .half2 = 0x26c, .modvtx = 0xcf8, .culldl = 0xcb8, .branchz = 0xce0, .reject_mask = 0x7070, .lay = &l_lay_cx, .pcs = &l_pcs_cx,
+    .blk = 0x1e8, .blk_end = 0xa50 };
+static const struct hle_dead_range l_dead_cx[] = { F3DEX2_DEAD_RANGES, { 0xfb8, 0xfc0 } };
+HLE_UCODE(l_ex2_cx) = { .id = 0x483b2d21de556d52ull, .name = "F3DEX 2.08 (Cruis'n Exotica)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_cx,
+    .ring_off = 0xfe8, .dead = l_dead_cx, .n_dead = F3DEX2_N_DEAD_OUT + 1 };
+
 /* (Bass Rush's tasks end in the L3DEX fifo 2.08 text they load: its display list buffer starts at 0x8e8, hle_l3dex2.c) */
 static const struct hle_dead_range l_dead_ex2_208[] = { F3DEX2_DEAD_RANGES, { 0x8e8, 0x920 } };
 HLE_UCODE(l_ex2_d2d1) = { .id = 0xd2d1f9f2e7dfe1abull, .name = "F3DEX 2.08 (WinBack, Mario Golf, Hydro Thunder, Dr. Mario 64, RR64 ...)", .fam = &f3dex2_fam, .flags = HLE_F_NEAR_CLIP, .fam_data = &l_b_ex2_208,

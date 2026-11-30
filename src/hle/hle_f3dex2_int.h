@@ -48,6 +48,8 @@ struct f3dex2_build {
     uint8_t l3;                     /* L3DEX 2.x (hle_l3dex2.c): G_TRI1 / G_TRI2 / G_QUAD / G_LINE3D draw lines, on the microcode's own handler (f3_cmd_interp); G_VTX has no lighting; G_SETSCISSOR also stores
                                      * the four coordinates at 0x3e0 for the line clipper; G_RDPHALF_2 emits the remembered scissor command in front of the rectangle */
     uint8_t am;                     /* F3DAM: the texture matrix and offset behind the scales, the fog-to-colour geometry bit 0x2000 (fx2_vctx.am) */
+    uint16_t blk, blk_end;          /* Cruis'n Exotica's text: the handler of the command that DMAs (w0 & 0xffffff) commands from the RDRAM address in w1 to DMEM, ending at blk_end, and has the loop run them from there
+                                     * (its register gp: minus the bytes left) before it goes on in the display list; 0: none */
     uint8_t unk_interp;             /* a command whose handler the front-end does not know runs on that handler (f3_cmd_interp) instead of declining the task: S2DEX, whose lean mode keeps all of DMEM but the input buffer */
 };
 
@@ -61,7 +63,7 @@ struct f2_pcs {
 enum { K_EXT = 0x40 };                                  /* kinds from here on belong to a dialect (ext_cmd) */
 
 enum { K_BAD = 0, K_NOP, K_DL, K_ENDDL, K_TEXTURE, K_TEXRECT, K_HALF1, K_HALF2, K_MOVEWORD, K_MOVEMEM, K_OMH, K_OML, K_GEOM, K_COPY, K_SYNC, K_SEGCOPY, K_EF, K_ED, K_VTX, K_MTX, K_POPMTX,
-       K_TRI1, K_TRI2, K_MODVTX, K_CULLDL, K_BRANCHZ, K_MVP, K_TRI4, K_LOADUCODE, K_LINE3D };
+       K_TRI1, K_TRI2, K_MODVTX, K_CULLDL, K_BRANCHZ, K_MVP, K_TRI4, K_LOADUCODE, K_LINE3D, K_BLOCK };
 
 /* DMEM layout (the same in all the builds): jump table at 0x36e by opcode; segments at 0xf8; RDP FIFO pointer 0xf0, FIFO bounds 0xfe8 / 0xfec; the display list stack depth at 222 (x4) and
  * the stack at 0x138; the RDP buffers: two of 344 bytes, s7 the write pointer, s6 the end of the current one (xor 0x208 toggles) */
@@ -101,6 +103,7 @@ struct f3 {
     uint16_t wval;
     unsigned ncmd;
     uint32_t total;
+    int gp;                         /* a build with blk: minus the bytes left of the block of commands in DMEM (they end at blk_end), 0 outside one */
     int ring_arm;                   /* the last refill's 168 bytes reach into the RDP output ring (a list that ends just in front of it): every command's address is checked until the next refill */
     const char *bad;                /* a reason to decline found where the function could not return one (checked at the head of the loop) */
 };

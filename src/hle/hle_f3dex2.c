@@ -113,6 +113,8 @@ int f3_store_unmodelled(const struct f3 *f, unsigned a, unsigned len)
     unsigned lo = a & 0xfff, hi = lo + len, dl = DESC_LIGHT < DESC_CLIP ? DESC_LIGHT : DESC_CLIP, dh = (DESC_LIGHT < DESC_CLIP ? DESC_CLIP : DESC_LIGHT) + 8;
     if ((a & 0x1000) || hi >= 0x1000)
         return 1;
+    if (f->b->blk && lo < f->b->blk_end && hi >= F2_IN_END)     /* (the block of commands a K_BLOCK build runs from DMEM) */
+        return 1;
     return (lo < F2_IN_END && hi >= F2_IN) || (lo < JUMP_TABLE + 0x14u && hi >= JUMP_TABLE - 0x60u) || (lo < dh && hi >= dl)
         || (lo < DL_DEPTH + 1u && hi >= DL_DEPTH) || (lo < FIFO_PTR + 4u && hi >= FIFO_PTR) || (lo < DL_STACK + 0x48u && hi >= SEGMENTS);
 }
@@ -871,6 +873,16 @@ static int run_loop(struct f3 *f, int *handover)
             }
             continue;
         }
+        if (f->gp < 0) {                                /* a block of commands in DMEM (K_BLOCK): the loop head fetches there until gp is 0; k1 stays, and the head does not look at the yield request */
+            f->w0 = w0 = hle_dm32(t, b->blk_end + f->gp);
+            f->w1 = w1 = hle_dm32(t, b->blk_end + 4 + f->gp);
+            f->polls++;
+            f->gp += 8;
+            kd = f->kind[w0 >> 24];
+            /* the commands that move the display list position or leave the loop would do it with gp still set: not followed (no captured block has one) */
+            if (kd == K_BAD || kd == K_DL || kd == K_ENDDL || kd == K_LOADUCODE || kd == K_CULLDL || kd == K_BRANCHZ || kd == K_BLOCK || kd == K_LINE3D || kd >= K_EXT)
+                return hle_decline(t, "a command in a block that the block mode does not follow");
+        } else {
         if (f->lean) {
             f->w0 = w0 = hle_rd32(t, f->k0 + f->k1);
             f->w1 = w1 = hle_rd32(t, f->k0 + f->k1 + 4);
@@ -883,6 +895,7 @@ static int run_loop(struct f3 *f, int *handover)
         f->polls++;
         f->k1 += 8;
         kd = f->kind[w0 >> 24];
+        }
         if (hle_cmd(t, w0 >> 24))                       /* (the latch policy's command-kind gate; the count of a replay under validation) */
             return HLE_DECLINE;
         t_cmd = g_prof ? ticks() : 0;
@@ -1064,6 +1077,14 @@ static int run_loop(struct f3 *f, int *handover)
         case K_MVP:
             do_mtx_mul_mvp(f, w0);
             break;
+        case K_BLOCK: {                                 /* n commands from RDRAM (the address is not a segment address) to DMEM, ending at blk_end; the loop runs them next */
+            uint32_t n = w0 & 0xffffff;
+            if (n == 0 || 8 * n > (uint32_t)(b->blk_end - F2_IN_END))     /* (17 fit between the input buffer and blk_end; more would run over the buffer, none makes a DMA of 4096 bytes) */
+                return hle_decline(t, "a block of no commands or of more than fit behind the input buffer");
+            f3_dma_rd(f, b->blk_end - 8 * n, MUT(782, w1 & 0xffffff, (w1 & 0xffffff) + 8), 8 * n - 1);
+            f->gp = -(int)(8 * MUT(781, n, n - 1));
+            break;
+        }
         case K_TRI4: {                                  /* four triangles: vertex numbers x 2 in 6-bit fields; the last one's third is split between the words */
             uint32_t g = w1, tw[4];
             tw[0] = ((g >> 24) & 62) << 16 | ((g >> 19) & 62) << 8 | ((g >> 14) & 62);
@@ -1197,6 +1218,8 @@ static unsigned classify(const struct f3dex2_build *b, unsigned h)
         return K_BRANCHZ;
     if (h == 0xfac)
         return K_LOADUCODE;
+    if (b->blk && h == b->blk)
+        return K_BLOCK;
     if (b->mvp && h == b->mvp)
         return K_MVP;
     if (b->tri4 && h == b->tri4)
@@ -1302,6 +1325,14 @@ static int f3dex2_run(struct hle_task *t, const struct hle_ucode *u)
     f.s6 = c.r[HLE_REG_S6];
     f.s7 = c.r[HLE_REG_S7];
     f.polls = 1;
+    if (b->blk) {
+        /* the flush of this text has the FIFO bounds as constants where the others read OSTask: only a task that has the same ones is the flush the front-end makes */
+        if (hle_dm32(t, FIFO_START) != 0x1f0000 || hle_dm32(t, FIFO_END) != 0x200000)
+            return hle_decline(t, "FIFO bounds other than the text's constants");
+        f.gp = (int)c.r[28];                            /* (0 from the initialisation; a call that continues a task has what it was cut with) */
+        if (f.gp > 0 || f.gp < -(int)(b->blk_end - b->lay->in_end) || (f.gp & 7))
+            return hle_decline(t, "unusual block register at the command loop");
+    }
     {   /* (the development switches, read once: a getenv per call was 1.7 % of the emulation thread in Gauntlet Legends) */
         static int dev_init, dev_trace, dev_watch, dev_dump;
         if (!dev_init) {

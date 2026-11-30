@@ -302,3 +302,24 @@ an F3DAM context to it):
 **Triangles.** The cull table is indexed by the geometry byte `& 6`, because bit 0x20 of that byte is the new flag (`tri_consts`). The clipper and the lighting differ only by the shift.
 
 The games' lists of the test window use fog and lighting but set neither the flag nor texture generation; `tools/hle/fuzz_f3dam.py` forces the modes on captured tasks (docs/testing.md "F3DAM").
+
+## 13. F3DEX fifo 2.08 of Cruis'n Exotica (`483b2d21de556d52`, 2026-11-29)
+
+The text is F3DEX fifo 2.08 (WinBack's `d2d1`) with insertions; an aligned disassembly of the two differs in 21 places in the text and a handful in the overlay code. What they amount to:
+
+- **A command of its own, 0xd5** (handler 0x1e8; G_SPECIAL_1's opcode, a no-op in 2.08): `n = w0 & 0xffffff` commands are DMAed from the RDRAM address `w1 & 0xffffff` (not a segment address) to DMEM
+  `0xa50 - 8 n .. 0xa50`, and register `gp` is set to `-8 n`. The loop head (0x194) tests `gp`: while it is negative the command is fetched from `0xa50 + gp`, `gp` moves up by 8 and `k1` (the display list
+  window) stays; the yield request is not looked at there. At 0 the list goes on. The handlers that read fields of their command from the input buffer (G_VTX, G_MTX, G_MOVEMEM, G_MODIFYVTX, the DMA command 0xd6)
+  read them at `0xa50 + gp` instead when `gp` is not 0: the same fields. 17 commands fit between the input buffer (0x920 .. 0x9c8) and 0xa50; the game's blocks have 3 to 16 (sampled captures).
+- **No G_POPMTX**: 0xd8 is the no-op, its code is gone and the handlers behind it (G_MTX 0x0c4, G_MOVEMEM 0x0fc, the other-mode pair 0x120 / 0x124) sit lower.
+- **The buffers behind the block's room are 0x88 higher**: the clipper's vertices and G_MTX's operand at 0xa50, the two output buffers at 0xc30 and 0xdf8 with 280 bytes each instead of 344 (thresholds 0xd48 / 0xf10,
+  toggle 0x258).
+- **The flush has the FIFO bounds as constants** (`lui 0x20` for the end, `lui 0x1f` for the start at the wrap) where 2.08 reads OSTask 0xfec / 0xfe8. The initialisation still reads OSTask, and the game's
+  tasks have 0x1f0000 / 0x200000 there.
+
+**In the front-end:** a record (`l_b_cx`, layout `l_lay_cx`, pcs `l_pcs_cx` in `hle_f3dex2_dialects.c`) and the block command (`K_BLOCK`, `f3dex2_build.blk` / `blk_end`, `struct f3.gp`): the DMA is made as the microcode's
+(the bytes are in DMEM in the lean mode too), and the loop fetches from DMEM while `gp` is negative. Declined: a block of 0 or more than 17 commands, a store of G_MOVEMEM / G_MTX into the block's room, a task whose FIFO
+bounds are not the constants, and in a block the commands that move the list position or leave the loop (G_DL, G_ENDDL, G_CULLDL, G_BRANCH_Z, G_LOAD_UCODE, a nested block, an unknown opcode): the microcode would
+do them with `gp` still set, and no captured block has one. Dead at the end of a task: the standard ranges and 0xfb8 .. 0xfc0 (the second buffer's slack reaches 8 bytes further). Mutations 781 (the block starts at its
+second command) and 782 (the block read 8 bytes further on); results in docs/testing.md.
+

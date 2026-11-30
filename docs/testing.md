@@ -1581,3 +1581,18 @@ The hand-over at `G_LOAD_UCODE` (docs/native-f3dex.md, "F3DEX 1.x -> Sprite2D 2.
 | mutation 462 (the load does nothing) | 2 differ, 123 decline at the Sprite2D commands that follow |
 | mutation 780 (the repeated 0xaf taken as G_SETGEOMETRYMODE) | 28 of 28 European captures. A first form of it (as G_RDPHALF_1) was caught by none: a later `b4` rewrites the word |
 
+## Cruis'n Exotica's F3DEX fifo 2.08 (2026-11-29)
+
+The record and the block command (docs/ucode-f3dex2-dialects.md, last section). Captures: `ARMLET_HLE_CAPTURE` over 7200 frames, every 13th task (258); every one of them has blocks (3 to 16 commands in the sampled ones).
+
+| check | result |
+|---|---|
+| `armlet-native-replay` over the 258 captures | 258 native == JIT, 0 declined (before: no build, every task on the JIT) |
+| 7200-frame gates, `ref` against `armlet-hle`, `ARMLET_HLE_VERIFY=1`, `ARMLET_HLE_POISON=1 ARMLET_DMEM_POISON=mask` and `armlet` | identical (hash, state, 6 pictures, audio); verify 0 differences in 3327 tasks; every graphics task native |
+| 5400-frame gates on Mario Golf (F3DEX 2.08 `d2d1`, the text this one derives from), Paper Mario and Ocarina of Time | identical, 0 verify differences, 0 declined |
+| mutation 781 (the block starts at its second command) | 469 differences reported over the 258 captures, 13 decline |
+| mutation 782 (the block read 8 bytes further on) | 477 differences, every capture fails |
+| `--bench 20` on five captures (desktop, while other runs shared the machine) | front-end 500 to 734 us against 1688 to 1861 us on the JIT (2.5x to 3.5x) |
+
+Not checked by a capture: the guards (a block of more than 17 commands, a list-moving command inside a block, FIFO bounds other than the text's constants); they decline.
+
