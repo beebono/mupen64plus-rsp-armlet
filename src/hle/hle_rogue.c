@@ -1,9 +1,11 @@
 /*
  * arMLEt - hle_rogue.c: Factor 5's first microcode (Star Wars: Rogue Squadron; docs/ucode-indy.md has the family, hle_fac5.h what it shares with Indiana Jones')
  *
- * The command loop in C on the real DMEM: the list chunks, the RDP commands and their flush (after every command here), the list calls, the other-mode and state commands.
- * The geometry commands (matrices, vertices, triangles, patches, sprites) run on the microcode's own code, one command at a time (fac5_interp): under construction, and only with
- * HLE_ROGUE_DEV set, because a task on the interpreter costs more than on the JIT.
+ * The command loop in C on the real DMEM: the list chunks, the RDP commands and their flush (after every command here), the list calls, the other-mode and state commands, the
+ * matrices, the vertices, the triangle commands, the terrain patches and the sprites. Not the microcode's bits everywhere (the plain triangle kernel, the patches after armN64's
+ * reading): judged by its pictures against the reference and by its cost on the handhelds (docs/testing.md). What is left on the microcode's own code (fac5_interp): the start and the
+ * end of a task and a triangle that needs the clipper. HLE_ROGUE_JIT=1 leaves every task to the JIT (a comparison aid); HLE_ROGUE_NOTRI / NOVTX / NOPATCH / NOSPRITE put one kind of
+ * command back on the microcode's code (development).
  *
  * Copyright (C) 2026 arMLEt contributors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -993,9 +995,9 @@ static int rogue_run(struct hle_task *t, const struct hle_ucode *u)
     int rc;
     (void)u;
     if (dev < 0)
-        dev = getenv("HLE_ROGUE_DEV") != NULL;
+        dev = getenv("HLE_ROGUE_JIT") == NULL;
     if (!dev)
-        return hle_decline(t, "Rogue Squadron's microcode: no native front-end yet");
+        return hle_decline(t, "Rogue Squadron: left to the JIT (HLE_ROGUE_JIT)");
     if (hle_exact())
         return hle_interp_task(t);
     hle_cpu_init(t, &c, t->start_pc, 1u << 22);

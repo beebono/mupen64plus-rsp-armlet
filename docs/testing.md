@@ -1701,5 +1701,5 @@ code (`HLE_ROGUE_NOSPRITE=1`): 68 rectangles, 63 byte-identical, 5 with one text
 (16.6 % less; 1279 native tasks, 6.7 ms each); 5 of 6 pictures identical, and in a second run with pictures every 183 frames the one that differs (explosion sprites, 1133 pixels) is identical with `HLE_ROGUE_NOSPRITE=1`:
 the texture steps that are one unit off, not visible at normal scale.
 
-Still to do before Rogue Squadron's record stops declining by default: a hand-guided run into a mission (terrain in play, the clipper under load); the automated runs reach the title, the intro and the hangar.
+Rogue Squadron's record is native by default from here on (`HLE_ROGUE_JIT=1` for the JIT; the runs above were made with `HLE_ROGUE_DEV=1`, the switch of that time). Still owed: a hand-guided run into a mission (terrain in play, the clipper under load); the automated runs reach the title, the intro and the hangar.
 
