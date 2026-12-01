@@ -23,6 +23,16 @@ Written with its defaults to `mupen64plus.cfg` the first time the plugin starts 
 There is nothing to set for the rest of the pairing: `hle_gfx` and `hle_aud` are always off, as `DisplayListToGraphicsPlugin = False` and
 `AudioListToAudioPlugin = False` were for rsp-hle. The video plugin must be one that processes RDP lists from an LLE RSP (foir does).
 
+## Netplay
+
+When the core reports a netplay session (`M64CORE_NETPLAY_ACTIVE`, core fork dento) as the configuration is read at `InitiateRSP`, the section
+and the `ARMLET_*` overrides above are replaced by the defaults for that session, with `GfxProbe = off` and no ucode cache: which path a task
+takes (native or the JIT) must be the same on every player, and the probe's validator latches on its own thread's timing and the cache holds
+each device's history. The registered ucodes stay native; a game whose ucode would only be derived runs on parallel-rsp. The section is not
+written. A front-end that starts netplay only after attaching the plugins gets a warning and the probe stopped before the first task, with the
+other options as configured. The development variables read elsewhere (`HLE_*`, `F3D*`, `ARMLET_DMEM_POISON`, the capture and dump
+variables) are not looked at here: the bundle's front-end clears them for a netplay session.
+
 ## Environment
 
 | Variable | Effect |

@@ -45,6 +45,7 @@ struct armlet_config {
     unsigned probe_seeds;               /* ARMLET_PROBE_SEEDS: canned tasks per random case (default 3) */
     char ucode_cache[512];              /* GfxUcodeCache: path of the cache file; empty = armlet-ucode.cache in the core's config directory; "off" = none */
     struct latch_cfg latch;             /* GfxLatchPolicy / ARMLET_LATCH_POLICY: the latch policy's numbers (src/hle/latch.h) */
+    int netplay;                        /* the core reported a netplay session when the configuration was read: the defaults, probe off (armlet_config_load) */
 };
 
 struct armlet_ctx {
@@ -53,6 +54,7 @@ struct armlet_ctx {
     RSP_INFO prsp;                      /* the copy handed to parallel-rsp */
     struct armlet_config cfg;
     int cached_seen;                    /* hle.cached_ucodes.count after the last task, to log new handlers */
+    int netplay_checked;                /* DoRspCycles looked at the core's netplay state once since InitiateRSP */
 };
 
 /* DMEM task header (the OSTask), DMEM words are host-endian */

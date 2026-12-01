@@ -49,6 +49,16 @@ static ptr_ConfigSetDefaultInt ConfigSetDefaultInt;
 static ptr_ConfigGetParamString ConfigGetParamString;
 static ptr_ConfigGetParamInt ConfigGetParamInt;
 static ptr_ConfigGetUserConfigPath ConfigGetUserConfigPath;
+static ptr_CoreDoCommand CoreDoCommand;
+
+/* the core fork's M64CORE_NETPLAY_ACTIVE, spelled so older API headers still build (an older core refuses the query) */
+#define ARMLET_M64CORE_NETPLAY_ACTIVE ((m64p_core_param)(M64CORE_SCREENSHOT_CAPTURED + 1))
+
+int armlet_config_netplay(void)
+{
+    int np = 0;
+    return CoreDoCommand && CoreDoCommand(M64CMD_CORE_STATE_QUERY, ARMLET_M64CORE_NETPLAY_ACTIVE, &np) == M64ERR_SUCCESS && np;
+}
 
 static m64p_handle l_section;
 
@@ -79,7 +89,8 @@ m64p_error armlet_config_startup(m64p_dynlib_handle core)
     ConfigGetParamString = (ptr_ConfigGetParamString)dlsym(core, "ConfigGetParamString");
     ConfigSetDefaultInt = (ptr_ConfigSetDefaultInt)dlsym(core, "ConfigSetDefaultInt");
     ConfigGetParamInt = (ptr_ConfigGetParamInt)dlsym(core, "ConfigGetParamInt");
-    ConfigGetUserConfigPath = (ptr_ConfigGetUserConfigPath)dlsym(core, "ConfigGetUserConfigPath");     /* (optional: the cache path falls back to $XDG_CONFIG_HOME/mupen64plus) */
+    ConfigGetUserConfigPath = (ptr_ConfigGetUserConfigPath)dlsym(core, "ConfigGetUserConfigPath");
+    CoreDoCommand = (ptr_CoreDoCommand)dlsym(core, "CoreDoCommand");      /* (optional: the netplay query) */     /* (optional: the cache path falls back to $XDG_CONFIG_HOME/mupen64plus) */
     if (!ConfigOpenSection || !ConfigDeleteSection || !ConfigSetParameter || !ConfigGetParameter ||
         !ConfigSetDefaultFloat || !ConfigSetDefaultString || !ConfigGetParamString || !ConfigSetDefaultInt || !ConfigGetParamInt)
         return M64ERR_INCOMPATIBLE;
@@ -215,7 +226,18 @@ void armlet_config_load(struct armlet_config *cfg)
     if ((env = getenv("ARMLET_LATCH_POLICY")))
         lpol = env;
 
+    /* Netplay: which path a task takes must be the same on every player. The probe's validator latches on its own
+     * thread's timing and the cache holds each device's history, so the probe is off; the rest is pinned to the defaults
+     * (this session only: the section is not written). The registered ucodes stay native. */
+    int netplay = armlet_config_netplay();
+    if (netplay) {
+        mode = "hle"; ucodes = ""; native = "off"; nroutines = ""; probe = "off"; pnear = "strict";
+        lwords = 16; lshade = 8; ucache = "off"; lpol = ""; coalesce = "auto"; bytes = ARMLET_COALESCE_BYTES_DEFAULT;
+        armlet_log(M64MSG_INFO, "netplay: the default options, probe and ucode cache off");
+    }
+
     memset(cfg, 0, sizeof(*cfg));
+    cfg->netplay = netplay;
     if (mode && !strcasecmp(mode, "hle"))
         cfg->gfx_mode = ARMLET_GFX_HLE;
     else if (mode && strcasecmp(mode, "lle"))
@@ -243,8 +265,8 @@ void armlet_config_load(struct armlet_config *cfg)
     cfg->probe_tol = pnear && !strcasecmp(pnear, "tolerant");
     if (pnear && strcasecmp(pnear, "strict") && strcasecmp(pnear, "tolerant") && *pnear)
         armlet_log(M64MSG_WARNING, "unknown GfxProbeNear '%s' (strict or tolerant); using strict", pnear);
-    cfg->probe_latch = (env = getenv("ARMLET_PROBE_LATCH")) && *env && *env != '0';
-    cfg->probe_force = (env = getenv("ARMLET_PROBE_FORCE")) && *env && *env != '0';
+    cfg->probe_latch = !netplay && (env = getenv("ARMLET_PROBE_LATCH")) && *env && *env != '0';
+    cfg->probe_force = !netplay && (env = getenv("ARMLET_PROBE_FORCE")) && *env && *env != '0';
     cfg->probe_loose_force = cfg->probe_loose && (env = getenv("ARMLET_PROBE_LOOSE_FORCE")) && *env && *env != '0';
     cfg->probe_default = cfg->probe_loose && !((env = getenv("ARMLET_PROBE_DEFAULT")) && *env && *env == '0');
     cfg->probe_none_x = (env = getenv("ARMLET_PROBE_NONE_X")) && *env ? (unsigned)atoi(env) : 0;

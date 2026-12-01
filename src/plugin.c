@@ -19,6 +19,7 @@
 #include "config.h"
 #include "gfx_ucode.h"
 #include "hle/hle.h"
+#include "hle/probe.h"
 #include "hle.h"
 #include "prsp_bridge.h"
 #include "rdp_defer.h"
@@ -72,6 +73,19 @@ EXPORT m64p_error CALL PluginGetVersion(m64p_plugin_type *type, int *version, in
 
 EXPORT unsigned int CALL DoRspCycles(unsigned int cycles)
 {
+    if (!l_ctx.netplay_checked) {
+        /* A front-end that starts netplay after attaching the plugins: the configuration was read without it. Before the
+         * first task, stop the probe (the timing- and history-dependent part); the other options stay as read. */
+        l_ctx.netplay_checked = 1;
+        if (!l_ctx.cfg.netplay && armlet_config_netplay()) {
+            armlet_log(M64MSG_WARNING, "netplay started after the RSP plugin was attached: probe off now; the other options are as configured, "
+                       "not pinned (start netplay before attaching the plugins)");
+            armlet_probe_reset();
+            l_ctx.cfg.probe = 0;
+            l_ctx.cfg.netplay = 1;
+            armlet_probe_init(&l_ctx);
+        }
+    }
     ARMLET_PROF_BEFORE(&l_ctx);
     hle_execute(&l_ctx.hle);
     ARMLET_PROF_AFTER(&l_ctx);
@@ -93,6 +107,7 @@ EXPORT void CALL InitiateRSP(RSP_INFO info, unsigned int *cycle_count)
     c->hle.hle_aud = 0;
 
     armlet_config_load(&c->cfg);
+    c->netplay_checked = 0;
     if (c->cfg.gfx_mode == ARMLET_GFX_HLE)
         armlet_log(M64MSG_INFO, "GfxMode=hle: tasks of the ucodes with a task-level native handler run natively, the rest on parallel-rsp");
 
