@@ -12,7 +12,7 @@ overlay code. The state is kept in DMEM from 0x110 (the pointer block `s2`), the
 
 **The window.** IMEM 0xd60 .. 0x1000 is overwritten while the game runs: the initialisation code at 0xd60 is replaced by the **exit stub** (32 bytes from text offset 0x1fc0: `jal 0xdc` to flush,
 `SP_STATUS` write, `break`) before the task ends, and for some scenes a DMA of 0x2a0 bytes puts an **overlay** there (from an address in the game's data, `mem 0x1d60`): the survey's pad meets at least three,
-whose code parts are 0x248 bytes long (the last 0x58 bytes of the transfer are not code). hle_indy.c knows the images by hash (`HLE_INDY_OVL=1` prints the hashes of the images the game loads); the overlay manager (pc 0x164) pages them by number, and the ones it implements natively are the clipper (3), the lighting (27), the texture generation (42), the indexed vertex fetch (45) and the exit code; any other image or number (33) declines the task.
+whose code parts are 0x248 bytes long (the last 0x58 bytes of the transfer are not code). hle_indy.c knows the images by hash (`HLE_INDY_OVL=1` prints the hashes of the images the game loads); the overlay manager (pc 0x164) pages them by number, and the ones it implements natively are the clipper (3), the two lightings (27, 33), the second transform (24), the texture generation (42), the indexed vertex fetch (45), on the plain path the particles and their sprites (39, 36; section 9), and the exit code; any other image declines the task.
 
 ## 2. The command loop
 
@@ -79,7 +79,7 @@ Lighting (overlay 27, op 0x19 with a non-negative factor): section 3 of hle_indy
 
 ## 7. What stays on the JIT
 
-Unknown overlay images (hashes in hle_indy.c), the overlays that op 0x05 calls other than 24 (36 and 39: section 9), ops other than the table above, a triangle without the shade block, a triangle the clipper discards, the clipper with fog on,
+Unknown overlay images (hashes in hle_indy.c), ops other than the table above, a triangle without the shade block, the clipper with fog on, with `HLE_INDY_TRACKED=1` a triangle the clipper discards (the plain path draws nothing for it and goes on),
 and, with `HLE_INDY_TRACKED=1` only, the cases of section 8 in which the lanes a command reads from the vector unit are not known.
 
 ## 8. What the vector unit carries between commands
@@ -141,18 +141,34 @@ The emulator reproduces the interpreter's vector registers, accumulator and flag
 
 A scene behind the game's first minute uses three more pieces of code. Two are native:
 
-- **Overlay 33**, the second lighting overlay (the colour command with bit 22 of w0; `cmd_lights33`): the ambient light and the tint are native, **its other lights are declined**: 380 of the 1024 captured tasks have them, but two deliberate
-  errors in a first version of their code changed no result in 512 tasks (they seem to contribute nothing there), so the code could not be checked and was taken out. What it has to do: The table is counted in pairs, np = (entries + 1) / 2. A light of type 0 is overlay 27's ambient
-  one. Every other type is a point light on positions: the two vertices of pair p are at 0x170 + the bytes at 0x380 + 2 p and + 2 p + 1, the light's position is its first or, per lane by the 2 bits per pair
-  of the words at 0x5b0 / 0x5b4, its second; the attenuation is overlay 27's. Type 4 adds the light's colour times the attenuation to the table (no base colour). When the word at 0x5a8 is not -1 the
-  whole table is then multiplied by its four bytes. X behind it as for overlay 27 (v0 is the tint when there is one).
-- **Op 0x05** (pc 0xa5c) runs the overlay whose number is the low 6 bits of w1. **Overlay 24** (`cmd_ovl`) transforms the vertices whose bit is set in the low half of w0 again, by the matrix at 0xe40
+- **Overlay 33**, the second lighting overlay (the colour command with bit 22 of w0; `cmd_lights33`). The table is counted in pairs, np = (entries + 1) / 2. A light of type 0 is overlay 27's ambient
+  one. Every other type is a point light on positions: the two vertices of pair p are at 0x170 + the bytes at 0x380 + 2 p and + 2 p + 1, the light's position is its first or, per vertex by the 2 bits per pair
+  of the words at 0x5b0 / 0x5b4, its second; the attenuation is overlay 27's (the squared distance as a 32-bit product, times the light's 16.16 factor, kept when the high word is -1). Type 4 adds the
+  light's colour times the attenuation to the table (no base colour), the others base x colour x attenuation. When the word at 0x5a8 is not -1 the whole table is then multiplied by its four bytes. X behind
+  it as for overlay 27 (v0 is the tint when there is one; v15 the positions loaded for the pair behind the last, t3 the index pointer). The point lights were written once before and taken out, because no
+  error in them changed a result of the first later-scene captures (they contribute nothing there); the minecart preview's tasks (`test-output/indy3`) have lights in range and check them.
+- **Op 0x05** (pc 0xa5c) runs the overlay whose number is the low 6 bits of w1. **Overlay 24** (`cmd_ovl`) transforms the vertices whose bit is set in the mask (w0's low half and w1's high half: 32 vertices; the high half was missed until the minecart captures used it) again, by the matrix at 0xe40
   and without the offset vector, one at a time through the vertex code (pc 0x8bc with a count of 1). The vertex code works on pairs: the second vertex of each is what the second half of v2 holds, the
   positions a vertex load fetched for the pair behind its last (and, behind an odd vertex k, the positions of vertex k + 2: the vertex code's own load at 0x958). Of it the flags stay in t3 and, with fog,
   its fog byte goes to the next record. X: `IVX_V2` (v2 lanes 4 .. 6, known behind a vertex load and this transform only), `indy_carry_vtx24()` per vertex, v8 / v13 .. v15 rows of the second matrix.
 
-Not native: **overlays 36 and 39** (op 0x05; the scene calls each about as often as it draws). 39 walks a table of records with positions and velocities (DMAed in and out through pc 0x080) and
-takes its randomness from `DPC_CLOCK` (mfc0 12); 36 builds geometry from such records through the vertex code. A task that calls either declines.
+**Overlays 39 and 36** (op 0x05; the scene calls each about as often as it draws) are the particles and their sprites, C on the plain path (`cmd_particles`, `cmd_sprites`, from the disassembly; the
+tracked path leaves them to the microcode's own code, which keeps every lane):
+
+- 39 (24 bytes of command) moves up to 32 particles: the live mask (8 bytes DMAed from the fourth word to 0xc10), the positions (256 bytes from the third word to 0x170) and the records at 0xb00 (age, rate,
+  two table indices). Unless bit 13 of the flags (the last halfword): age += rate x step / 4096 (step: w0's low half); at 4096 the particle ends (its bit leaves the mask) or, with bit 14, starts again at
+  a position made from `DPC_CLOCK` (mfc0 12; the clock, the clock >> 3 and >> 9 under the masks at 0xc18 plus the offsets at 0xc20); bits 6 / 5 put the age's top bits into the position's two flag bytes.
+  Then position += (the command's velocity + the entries of the tables at 0x380 / 0x480 that bits 7 .. 9 / 10 .. 12 select by index, age or record byte) x step / 4096, wrapped into the box at 0xc00
+  with bit 3. The positions go back to RDRAM and, without bit 2, the mask and the records (to w1 >> 8).
+- 36 (40 bytes) draws them: the deferred list first, then per block of 32 positions (w0's second byte blocks) the mask (ninth word) loses the particles inside the boxes at 0xc28 (the tenth word's low
+  byte of them), the vertex code transforms all 32 and each one left without a clip flag gets a primitive depth, a primitive colour and a texture rectangle (32 bytes, flushed every ten): half sizes
+  from the eighth word x 1 / w x the normalisation x half the viewport scale x the 16.16 factors (words 5, 6) x the entry at 0x480 of the first flag byte, limited by w0's low and w1's high half and to 4 at
+  least; texture steps from the seventh word (with a fraction that is the matrix word the vertex code leaves in v9 for the first sprite of a block and what the last sprite left afterwards) x 128 / size;
+  the colour is the entry at 0x380 of the second flag byte times the fourth word's bytes. Two of its 32 x 32 products use the middle word where the low one belongs; the C code does the same.
+
+Battle for Naboo's image of 36 differs in its two calls into the text. An interpreted overlay command used to send every later load command of the task to the interpreter as well: the check of the
+second window (IMEM from DMEM[104], 0xc70 here) compared the whole 0x2c0 bytes, which reach into the first window, so a change of the first window's overlay looked like a change of the text. It compares
+the text's part now (up to 0xd60).
 
 **The clipper's lists.** Overlay 3 keeps two lists of record addresses at 0x560 and 0x574 (the triangle, then the polygon behind each plane in turn, a zero behind the last entry). A colour table of
 more than 56 entries is loaded over them, and the lighting reads its last pair's entries from there, so they are not dead: with `ARMLET_DMEM_POISON=mask` a 10800-frame run differed from the reference
@@ -190,9 +206,9 @@ and 18 (at 0xaa0, in place of the text's triangle commands: the walk). The walk,
 `f->terr` says that IMEM 0xaa0 .. 0xcf0 holds overlay 18 (by the hash of the window, taken after every overlay command). Then command 0xbe and 0xde are the C code's, every other command whose handler lies there goes to
 the microcode's own code, and inside an overlay command the interpreter stops at three pcs that the C code takes over: 0x1a8 (the triangle code: `tri_setup`), 0x840 (the transform: `vertices_at`, the command's
 transform with the source and destination as arguments; only in terrain mode, because the particles' overlay reads registers the transform leaves) and 0xaa0 (the walk). What is left on the interpreter is the set-up
-and the vertex generation of overlays 15, 9 and 12, and the particles' overlay 36. For Naboo the lanes of X need not be known at an overlay command (no captured task's overlay reads one before writing it); Indiana Jones
+and the vertex generation of overlays 15, 9 and 12 (the particles' overlay 36 is C on the plain path since 2026-11-30). For Naboo the lanes of X need not be known at an overlay command (no captured task's overlay reads one before writing it); Indiana Jones
 keeps that guard. `HLE_INDY_NOTERRAIN=1` leaves a terrain task to the JIT (a measurement aid). Mutations 790 / 795 / 796 switch the three take-overs off, 791, 792 and 794 are in the hook, the list's end and
-command 0xbe. Open: the vertex generation and the particles natively (a translation of their code is not something the tree can hold), overlay 33's other lights; results in docs/testing.md.
+command 0xbe. Open: the terrain's vertex generation (overlays 15, 9, 12) natively; the particles' sprites (36) and overlay 33's lights are C since 2026-11-30 (section 9); results in docs/testing.md.
 
 ## 11. The shared layer and Rogue Squadron (under construction, 2026-11-29)
 

@@ -582,6 +582,9 @@ static const struct { unsigned n; uint64_t hash; } known_ovl[] = {
     { 33, 0x73c140b1a7f885edull },
     { 42, 0xab09363dcbc9fd3bull },
     { 45, 0x7f894a46f34e7835ull },
+    { 39, 0x4db90feab9009368ull },
+    { 36, 0xa790f9506d6cfdd1ull },
+    { 36, 0xe8995fe9aedf89c7ull },                      /* (Battle for Naboo's: its two calls into the text 4 bytes further on) */
     { 3, 0xbd39ddaa740ec2beull },                       /* (Battle for Naboo's: the same code, its jumps into the text 4 bytes further on) */
     { 42, 0xafa99f715e80c27full },
     { 45, 0x69d421b40f07c4d4ull },
@@ -690,12 +693,12 @@ static int vertices_at(struct indy *f, unsigned n, unsigned src, unsigned dst)
     f3d_vtx_xform(&c, in, tot, out);
     {   /* what the load leaves in the carried lanes: every pair's code transforms v26 / v27; v7 and VCO are the last pair's; v8, v13 .. v15 are matrix rows (both halves alike) */
         struct indy_vx *x = f->vx;
-        unsigned np = (cnt + 1) >> 1, pi, ok26 = x->ok & IVX_V26, have = 1;
+        unsigned np = (cnt + 1) >> 1, pi, ok26 = x->ok & IVX_V26, have = 1, lanes = !f->plain || MUT(821, 0, 1);    /* (plain: nothing reads v7, v26 / v27 or the carry, so their code does not run) */
         if (!x->first)
             x->first = 1;
         static const uint8_t ln[5] = { 0, 2, 4, 6, 7 };
         f->vx_events++;
-        for (pi = 0; pi < np && have; pi++) {
+        for (pi = 0; pi < np && have && lanes; pi++) {
             unsigned vi = (fog ? 2u : 0u) + (pi + 1 == np && (cnt & 1) ? 1u : 0u);
             if (!ivx_vtx[vi].fn || MUT(759, 0, 1)) {
                 have = 0;
@@ -717,7 +720,7 @@ static int vertices_at(struct indy *f, unsigned n, unsigned src, unsigned dst)
             x->v[0][7] = hle_dm16(t, 0x136);
             for (k = 0; k < 3; k++)                     /* (the load of the pair behind the last: 0x958) */
                 x->v[2][4 + k] = hle_dm16(t, src + 16 * np + 8 + 2 * k);
-            x->ok = (x->ok & (IVX_MEM | IVX_SCR)) | IVX_V78 | IVX_V13 | IVX_VCO | IVX_V0 | IVX_V2 | ok26;
+            x->ok = (x->ok & (IVX_MEM | IVX_SCR)) | IVX_V13 | IVX_V0 | IVX_V2 | (lanes ? IVX_V78 | IVX_VCO | ok26 : 0u);
         } else
             x->ok = 0;
     }
@@ -794,7 +797,6 @@ enum { COLS = 0x480, CTAB = 0xd40, SCALE = 0x158, SCALE_ON = 0x58b };
  * 0xd40 (the colour table that the triangles read), four entries at a time; otherwise the lighting overlay (27, or 33 with bit 22 of w0) computes them. */
 static int cmd_lights(struct indy *f, uint32_t w1, unsigned ok0);
 static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0);
-static int cmd_ovl(struct indy *f);
 
 static int cmd_colours(struct indy *f)
 {
@@ -982,14 +984,15 @@ static int cmd_lights(struct indy *f, uint32_t w1, unsigned ok0)
 }
 
 /* The second lighting overlay (33; pc 0xd60 .. 0xfa4): the table is counted in pairs, np = (entries + 1) / 2, and cleared 32 bytes at a time. A light of type 0 is the ambient one of overlay 27.
- * When the word at 0x5a8 is not -1 the whole table is then multiplied by its four bytes (a tint). The two words at 0x5b0 are cleared when there was a light. Its other lights (point lights on positions
- * indexed by the bytes at 0x380, a type that adds without the base colour; docs/ucode-indy.md section 9) are declined: the captured tasks have such lights, but two deliberate errors in their
- * code changed no result in 512 of them (they seem to contribute nothing there), so it could not be checked. */
+ * Every other type is a point light with overlay 27's attenuation: the two vertices of pair p are the positions at 0x170 + the bytes at 0x380 + 2 p and + 2 p + 1, the light's position its first
+ * or, per vertex by 2 bits per pair of the words at 0x5b0 / 0x5b4, its second. Type 4 adds colour * attenuation to the table (no base colour), the others base * colour * attenuation.
+ * When the word at 0x5a8 is not -1 the whole table is then multiplied by its four bytes (a tint). The two words at 0x5b0 are cleared when there was a light. */
 static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0)
 {
     struct hle_task *t = f->t;
     unsigned n = (w1 >> 24) & 127, np = (n + 1) >> 1, nl = hle_dm8(t, SCALE_ON), l, p, i, a3, c, tint;
-    int16_t scl[8], last0[8], lastold[8];
+    int16_t scl[8], last0[8], lastold[8], k1 = (int16_t)hle_dm16(t, 0x32);
+    unsigned point = 0;
     struct indy_vx *x = f->vx;
     if (!np)
         return hle_decline(t, "a lit colour table of no entries");
@@ -1011,8 +1014,21 @@ static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0)
         for (i = 0; i < 3; i++)
             lc[i] = lc[4 + i] = luv(hle_dm8(t, a3 + 16 + i));
         lc[3] = lc[7] = 0;
-        if (type)                                       /* (see above) */
-            return hle_decline(t, "overlay 33: a light that is not the ambient one");
+        int16_t pos0[4], pos1[4];
+        uint32_t t5w = 0, t6w = 0;
+        unsigned sel = 0, s6 = 16;
+        int32_t F = 0;
+        if (type) {
+            point = 1;
+            for (i = 0; i < 4; i++) {
+                pos0[i] = (int16_t)hle_dm16(t, a3 + 2 * i);
+                pos1[i] = (int16_t)hle_dm16(t, a3 + 8 + 2 * i);
+            }
+            t5w = hle_dm32(t, 0x5b0);
+            t6w = hle_dm32(t, 0x5b4);
+            sel = (t5w | t6w) != 0;
+            F = hle_fx((int16_t)hle_dm16(t, a3 + 20), hle_dm16(t, a3 + 22));
+        }
         for (p = 0; p < np; p++) {
             int16_t sc[8], old[8], v0[8], v1[8];
             unsigned tb = CTAB + 8 * p, bb = COLS + 8 * p;
@@ -1020,10 +1036,48 @@ static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0)
                 sc[i] = vmulf(luv(hle_dm8(t, bb + i)), scl[i]);
                 old[i] = luv(hle_dm8(t, tb + i));
             }
-            for (i = 0; i < 8; i++)
-                v1[i] = lc[i];
+            if (!type) {
+                for (i = 0; i < 8; i++)
+                    v1[i] = lc[i];
+            } else {
+                uint16_t at[2];
+                unsigned m = 0;
+                if (sel) {                              /* (16 fields of the first word, then the second) */
+                    m = (0xfff00f00u >> (8 * (t5w & 3))) & 255;
+                    t5w >>= 2;
+                    if (!--s6)
+                        t5w = t6w;
+                }
+                for (i = 0; i < 2; i++) {
+                    unsigned pos = 0x170 + hle_dm8(t, 0x380 + 2 * p + MUT(805, i, 1 - i));
+                    const int16_t *lp = ((m >> (4 * i)) & 1) && MUT(806, 1, 0) ? pos1 : pos0;
+                    int32_t sq[4], s1[4], s2;
+                    struct hle_pair S;
+                    unsigned k;
+                    for (k = 0; k < 4; k++) {
+                        int16_t pv = k == 3 ? 0 : i16((int32_t)(int16_t)(mc_dm8(f, pos + 2 * k) << 8 | mc_dm8(f, pos + 2 * k + 1)) * k1);
+                        int16_t d = i16((int32_t)pv - lp[k]);
+                        sq[k] = (int32_t)(((int64_t)d * d));
+                        if (sq[k] < 0)
+                            sq[k] = 0x7fffffff;
+                    }
+                    for (k = 0; k < 4; k++) {
+                        S = hle_add32(sq[k], sq[k | 1]);
+                        s1[k] = hle_pair32(S);
+                    }
+                    S = hle_add32(s1[0], s1[2]);
+                    s2 = hle_pair32(S);
+                    {
+                        uint16_t lo = hle_uclamp(hle_mac_32x32_before_h(s2, F));
+                        int16_t hi = (int16_t)hle_sclamp(hle_mac_32x32(s2, F));
+                        at[i] = hi == -1 && MUT(804, 1, 0) ? lo : 0;
+                    }
+                }
+                for (i = 0; i < 8; i++)
+                    v1[i] = (int16_t)hle_sclamp(hle_wrap48((hle_acc)lc[i] * at[i >> 2]));
+            }
             for (i = 0; i < 8; i++) {
-                v0[i] = vmulf_add(sc[i], v1[i], old[i]);
+                v0[i] = type == MUT(803, 4, 5) ? i16((int32_t)v1[i] + old[i]) : vmulf_add(sc[i], v1[i], old[i]);
                 if ((i & 3) == 3)
                     v0[i] |= sc[i];
                 hle_st8(t, tb + i, (uint8_t)(v0[i] >> 7));
@@ -1064,6 +1118,12 @@ static int cmd_lights33(struct indy *f, uint32_t w1, unsigned ok0)
         x->v[0][7] = (uint16_t)last0[7];
         for (i = 0; i < 5; i++)
             x->v[8][ln[i]] = (uint16_t)lastold[ln[i]];
+        if (point) {                                    /* (the positions loaded for the pair behind the last; t3 the index pointer) */
+            unsigned a0 = 0x170 + hle_dm8(t, 0x380 + 2 * np) + 4, a1 = 0x170 + hle_dm8(t, 0x380 + 2 * np + 1) + 4;
+            x->v[15][2] = (uint16_t)(mc_dm8(f, a0) << 8 | mc_dm8(f, a0 + 1));
+            x->v[15][6] = (uint16_t)(mc_dm8(f, a1) << 8 | mc_dm8(f, a1 + 1));
+            REG(f, R_T3) = 0x380 + 2 * np;
+        }
         x->ok = (ok0 & (IVX_V26 | IVX_MEM | IVX_SCR | IVX_V78 | IVX_V13)) | IVX_VCO | IVX_V0;
     }
     return HLE_OK;
@@ -1142,19 +1202,309 @@ static int cmd_load(struct indy *f)
     return HLE_OK;
 }
 
+/* ---- op 0x05, overlays 39 and 36: the particles of the later scenes (pc 0xd60 each; the command is 24 / 40 bytes) ---------------------------------------------------- */
+/* (development, the lockstep: the RDRAM the particle command writes back, put back before the interpreter runs the same command) */
+static struct { uint32_t a[3], n[3]; uint8_t b[3][256]; int on; } l_ls_rd;
+static void ls_rd_save(struct hle_task *t, unsigned i, uint32_t a, uint32_t n)
+{
+    l_ls_rd.a[i] = a & 0x7ffff8;
+    l_ls_rd.n[i] = n;
+    memcpy(l_ls_rd.b[i], (const uint8_t *)t->rdram + l_ls_rd.a[i], n);
+    l_ls_rd.on |= 1 << i;
+}
+static inline int64_t w48(int64_t a) { return (int64_t)((uint64_t)a << 16) >> 16; }
+static inline unsigned dm16u(const struct hle_task *t, unsigned a) { return (unsigned)hle_dm8(t, a) << 8 | hle_dm8(t, a + 1); }      /* (any byte address) */
+/* (acc << 4) >> 16 as the code forms it: VSAR low / the clamped middle, times 16 as a 32 x 16 product, its low word */
+static inline uint16_t part_step(int64_t a)
+{
+    return (uint16_t)((((uint32_t)(uint16_t)a * 16u) >> 16) + (int64_t)(int16_t)ivx_mid(a) * 16);
+}
+
+/* Overlay 39: up to 32 particles move. The live mask (8 bytes DMAed from the command's fourth word to 0xc10), their positions (256 bytes from the third word to 0x170) and their records at 0xb00
+ * (age, rate, two table indices). Per live particle, unless bit 13 of the flags (the command's last halfword): age += rate * step / 4096 (step: w0's low half); an age of 4096 or more ends it (its bit
+ * leaves the mask) or, with bit 14, starts it again at a position made from DPC_CLOCK, the masks at 0xc18 and the offsets at 0xc20; bits 6 / 5 put the age's top bits into the two flag bytes of the
+ * position. Then position += (the command's velocity + the entries of the tables at 0x380 / 0x480 the flags select) * step / 4096, wrapped into the box at 0xc00 (low corner, size) with bit 3. The
+ * positions go back to RDRAM, and without bit 2 the mask and the records too (the records to w1 >> 8). */
+static int cmd_particles(struct indy *f, unsigned off)
+{
+    struct hle_task *t = f->t;
+    uint32_t w0 = f->w0, w1 = f->w1, p2, p3, p4, p5, live, gone = 0, t6 = 0;
+    unsigned m, k, i;
+    uint16_t corr = (uint16_t)w0, am[4], aa[4];
+    int16_t vel[3], lo[3], span[3], hi[3];
+    if (off + 24 > CMD_HI - CMD_LO)
+        return hle_decline(t, "a particle command across the end of the command buffer");
+    if (hle_dm16(t, 0x30))
+        return hle_decline(t, "the constant 0 of the particles' products is not 0");
+    p2 = chunk_word(f, off + 8), p3 = chunk_word(f, off + 12), p4 = chunk_word(f, off + 16), p5 = chunk_word(f, off + 20);
+    m = p5 & 0xffff;
+    if ((m & 0x2000) && (((m & 0x380) && (m & 0x280) == 0x80) || ((m & 0x1c00) && (m & 0x1400) == 0x400)))
+        return hle_decline(t, "particles that index a table by an age the command does not compute");
+    hle_dma_read(t, 0xc10, p3, 7);
+    live = hle_dm32(t, 0xc10);
+    REG(f, R_S1) += 16;
+    REG(f, R_T3) = live;
+    if (!live) {
+        REG(f, R_T3) = 0;
+        return HLE_OK;
+    }
+    vel[0] = (int16_t)(p4 >> 16), vel[1] = (int16_t)p4, vel[2] = (int16_t)(p5 >> 16);
+    for (i = 0; i < 3; i++) {
+        lo[i] = (int16_t)hle_dm16(t, 0xc00 + 2 * i);
+        span[i] = (int16_t)hle_dm16(t, 0xc08 + 2 * i);
+        hi[i] = (int16_t)(lo[i] + span[i]);
+    }
+    for (i = 0; i < 4; i++) {
+        am[i] = hle_dm16(t, 0xc18 + 2 * i);
+        aa[i] = hle_dm16(t, 0xc20 + 2 * i);
+    }
+    hle_dma_read(t, POS, p2, 255);
+    for (k = 0; k < 32; k++) {
+        unsigned pa = POS + 8 * k, la = 0xb00 + 8 * k, s6;
+        int64_t acc[3];
+        if (!(live >> k & 1))
+            continue;
+        if (!(m & 0x2000)) {
+            unsigned it;
+            for (it = 0;; it++) {
+                uint16_t age = part_step((int64_t)(int16_t)hle_dm16(t, la) * 4096 + (int64_t)(int16_t)hle_dm16(t, la + 2) * corr);
+                uint32_t clock;
+                t6 = (uint32_t)(int32_t)(int16_t)age;
+                if ((int32_t)t6 - 4096 < 0) {
+                    hle_st16(t, la, age);
+                    break;
+                }
+                hle_st16(t, la, 0);
+                if (!(m & 0x4000)) {
+                    gone |= 1u << k;
+                    break;
+                }
+                if (it >= 64)
+                    return hle_decline(t, "a particle that starts again for ever");
+                clock = t->cr[12] ? *t->cr[12] : 0;
+                hle_st16(t, pa, (uint16_t)(((uint16_t)clock & am[0]) + aa[0]));
+                hle_st16(t, pa + 2, (uint16_t)(((uint16_t)(clock >> 3) & am[1]) + aa[1]));
+                hle_st16(t, pa + 4, (uint16_t)(((uint16_t)(clock >> MUT(811, 9, 6)) & am[2]) + aa[2]));
+                hle_st16(t, pa + 6, (uint16_t)((hle_dm16(t, pa + 6) & am[3]) + aa[3]));
+            }
+            if (gone >> k & 1)
+                continue;
+            t6 >>= 4;
+            if (m & 64)
+                hle_st8(t, pa + 6, (uint8_t)(t6 & MUT(816, 252, 248)));
+            if (m & 32)
+                hle_st8(t, pa + 7, (uint8_t)(t6 & 252));
+        }
+        for (i = 0; i < 3; i++)
+            acc[i] = (int64_t)(int16_t)hle_dm16(t, pa + 2 * i) * 4096 + (int64_t)vel[i] * MUT(810, corr, 0);
+        if (m & 0x380) {
+            s6 = (m & 0x200) ? k << 3 : (m & 0x80) ? (t6 & 248) : (unsigned)hle_dm8(t, la + 4) << 3;
+            for (i = 0; i < 3; i++)
+                acc[i] += (int64_t)(int16_t)hle_dm16(t, 0x380 + s6 + 2 * i) * MUT(815, corr, corr + 1);
+        }
+        if (m & 0x1c00) {
+            s6 = (m & 0x1000) ? k << 3 : (m & 0x400) ? (t6 & 248) : (unsigned)hle_dm8(t, la + 5) << 3;
+            for (i = 0; i < 3; i++)
+                acc[i] += (int64_t)(int16_t)hle_dm16(t, 0x480 + s6 + 2 * i) * corr;
+        }
+        for (i = 0; i < 3; i++) {
+            int16_t r = (int16_t)part_step(acc[i]);
+            if (m & 8) {
+                if (r < lo[i])
+                    r = (int16_t)(r + span[i]);
+                if (r >= hi[i] && MUT(812, 1, 0))
+                    r = (int16_t)(r - span[i]);
+            }
+            hle_st16(t, pa + 2 * i, (uint16_t)r);
+        }
+    }
+    if (f->lockstep) {
+        ls_rd_save(t, 0, p2, 256);
+        ls_rd_save(t, 1, p3, 8);
+        ls_rd_save(t, 2, w1 >> 8, 256);
+    }
+    hle_dma_write(t, POS, p2, 255);
+    if (m & 4)
+        return HLE_OK;
+    live &= ~gone;
+    hle_st32(t, 0xc10, live);
+    REG(f, R_T3) = live;
+    hle_dma_write(t, 0xc10, p3, 7);
+    hle_dma_write(t, 0xb00, w1 >> 8, 255);
+    REG(f, R_RA) = 0x1060;
+    return HLE_OK;
+}
+
+/* Overlay 36: the particles are drawn, a texture rectangle each with its own primitive depth and colour (32 bytes of RDP commands, flushed every ten). The deferred list runs first. Per block of
+ * 32 positions (w0's second byte blocks of 256 bytes from the command's third word; 0x170): the mask (the ninth word) loses the particles inside one of the boxes at 0xc28 (the tenth word's low byte
+ * of them, 16 bytes each: low and high corner), the vertex code transforms all 32, and each one left with no clip flag gets a rectangle around its screen position: half sizes = the eighth word's
+ * halves * 1 / w * the normalisation * half the viewport scale * the 16.16 factors (words 5 and 6) * the entry of the table at 0x480 its first flag byte selects, limited by w0's low and w1's high
+ * half (times the half scale) and to 4 at least; the texture steps are the seventh word's halves (with a fraction left in v9) * 128 / size, s and t make up for what the screen's edge cuts off;
+ * the colour is the entry at 0x380 of the second flag byte times the fourth word's bytes, the depth the vertex's screen z. The products are the microcode's, lane by lane, two of them with the
+ * middle word where a 32 x 32 product has the low one. */
+static int cmd_sprites(struct indy *f, unsigned off)
+{
+    struct hle_task *t = f->t;
+    uint32_t w0 = f->w0, w1 = f->w1, p[8], src;
+    unsigned count = (w0 >> 16) & 255, t9 = 10, blk, k, i, b;
+    uint16_t persp, v9[2], v13[2], lim[2];
+    int16_t v11[2], v12[2], v14[2], v15[4], kmin = (int16_t)hle_dm16(t, 0x3a);
+    int rc;
+    if (off + 40 > CMD_HI - CMD_LO)
+        return hle_decline(t, "a sprite command across the end of the command buffer");
+    if (hle_dm16(t, 0x30) || !count)
+        return hle_decline(t, "a sprite command of no blocks, or the constant 0 is not 0");
+    for (i = 0; i < 8; i++)
+        p[i] = chunk_word(f, off + 8 + 4 * i);
+    REG(f, R_S1) += 32;
+    if ((rc = call_deferred(f, 0xd68)) != HLE_OK)
+        return rc;
+    lim[0] = (uint16_t)w0, lim[1] = (uint16_t)(w1 >> 16);
+    for (blk = 0, src = p[0]; blk < count; blk++, src += 256) {
+        uint32_t k0 = p[6];
+        if (!k0)
+            continue;
+        hle_dma_read(t, POS, src, 255);
+        for (b = 0; b < (p[7] & 255); b++)
+            for (k = 0; k < 32; k++) {
+                unsigned in = 1;
+                for (i = 0; i < 3; i++) {
+                    int16_t v = (int16_t)hle_dm16(t, POS + 8 * k + 2 * i);
+                    in &= v >= (int16_t)hle_dm16(t, 0xc28 + 16 * b + 2 * i) && v < (int16_t)hle_dm16(t, 0xc30 + 16 * b + 2 * i);
+                }
+                if (in && MUT(813, 1, 0))
+                    k0 &= ~(1u << k);
+            }
+        if ((rc = vertices_at(f, 32, POS, VREC)) != HLE_OK)
+            return rc;
+        REG(f, R_S8) = 0x1dfc;
+        persp = hle_dm16(t, 0x14e);
+        for (i = 0; i < 2; i++) {
+            v12[i] = (int16_t)(p[2] >> (16 - 16 * i));
+            v13[i] = (uint16_t)(p[3] >> (16 - 16 * i));
+            v11[i] = (int16_t)ivx_mid((int64_t)(int16_t)hle_dm16(t, 0x130 + 2 * i) * hle_dm16(t, 0x4a));
+            v14[i] = (int16_t)ivx_mid((int64_t)v11[i] * lim[i]);
+            v9[i] = hle_dm16(t, MTX + 8 + 2 * i);       /* (what the vertex code leaves there: the second row of the matrix) */
+        }
+        for (i = 0; i < 4; i++)
+            v15[i] = luv((uint8_t)(p[1] >> (24 - 8 * i)));
+        for (k = 0; k < 32; k++) {
+            unsigned a2 = VREC + VSTRIDE * k, a0 = POS + 8 * k;
+            int16_t ul[2], lr[2], v4[2], v8[2], dsd[2];
+            uint32_t s0, zw;
+            if (!(k0 >> k & 1) || (hle_dm16(t, a2 + 36) & 0x4343))
+                continue;
+            for (i = 0; i < 2; i++) {
+                int16_t v5 = (int16_t)(p[5] >> (16 - 16 * i)), v10 = (int16_t)hle_dm16(t, a2 + 24 + 2 * i), rwi = (int16_t)hle_dm16(t, a2 + 32);
+                uint16_t v6, rwf = hle_dm16(t, a2 + 34), v17 = (uint16_t)dm16u(t, 0x480 + hle_dm8(t, a0 + 6) + 2 * i);
+                int64_t acc = (int64_t)v5 * rwf;
+                v6 = ivx_low(acc);
+                acc = w48(acc + (((int64_t)v5 * rwi) << 16));
+                v5 = (int16_t)ivx_mid(acc);
+                acc = (int64_t)(((uint32_t)v6 * persp) >> 16) + (int64_t)v5 * persp;
+                v5 = (int16_t)ivx_mid(acc), v6 = ivx_low(acc);
+                acc = (int64_t)v6 * v11[i];
+                v6 = ivx_low(acc);
+                acc = w48(acc + (((int64_t)v5 * v11[i]) << 16));
+                v5 = (int16_t)ivx_mid(acc);
+                acc = (int64_t)(((uint32_t)v6 * v13[i]) >> 16) + (int64_t)v5 * v13[i];
+                v6 = MUT(817, ivx_mid(acc), ivx_low(acc));      /* (the middle word, where the product's low one belongs) */
+                acc = w48(acc + (int64_t)v6 * v12[i]);
+                v6 = ivx_low(acc);
+                acc = w48(acc + (((int64_t)v5 * v12[i]) << 16));
+                v5 = (int16_t)ivx_mid(acc);
+                acc = (int64_t)(((uint32_t)v6 * v17) >> 16) + (int64_t)v5 * v17;
+                v5 = (int16_t)ivx_mid(acc);
+                if (v5 > v14[i] && MUT(814, 1, 0))
+                    v5 = v14[i];
+                if (v5 < kmin)
+                    v5 = kmin;
+                ul[i] = (int16_t)(v10 - v5);
+                lr[i] = (int16_t)(v10 + v5);
+                v4[i] = ul[i] < 0 ? ul[i] : 0;
+                if (ul[i] < 0)
+                    ul[i] = 0;
+                if (lr[i] < 0)
+                    lr[i] = 0;
+                dsd[i] = v5;                            /* (kept for the reciprocal below) */
+            }
+            if (lr[0] - ul[0] <= 0 || lr[1] - ul[1] <= 0)
+                continue;
+            for (i = 0; i < 2; i++) {
+                uint32_t r = hle_rcp32(dsd[i]);
+                uint16_t v6 = (uint16_t)r, v9t;
+                int16_t v5 = (int16_t)(r >> 16);
+                int64_t acc = (int64_t)(((uint32_t)v6 * 128u) >> 16) + (int64_t)v5 * 128;
+                unsigned borrow;
+                v5 = (int16_t)ivx_mid(acc), v6 = ivx_low(acc);
+                v8[i] = (int16_t)(p[4] >> (16 - 16 * i));
+                acc = (int64_t)(((uint32_t)v9[i] * v6) >> 16) + (int64_t)v8[i] * v6;
+                v9t = MUT(818, ivx_mid(acc), ivx_low(acc));
+                acc = w48(acc + (int64_t)v9t * v5);
+                v9[i] = ivx_low(acc);
+                acc = w48(acc + (((int64_t)v8[i] * v5) << 16));
+                v8[i] = (int16_t)ivx_mid(acc);
+                dsd[i] = v8[i];
+                acc = ((int64_t)v8[i] * (int16_t)hle_dm16(t, 0x46)) << 16;
+                v8[i] = (int16_t)ivx_mid(acc), v9[i] = ivx_low(acc);
+                borrow = v9[i] != 0;
+                v9[i] = (uint16_t)(0u - v9[i]);
+                v8[i] = i16(0 - (int32_t)v8[i] - (int32_t)borrow);
+                acc = (int64_t)v9[i] * v4[i];
+                v9[i] = ivx_low(acc);
+                acc = w48(acc + (((int64_t)v8[i] * v4[i]) << 16));
+                v8[i] = (int16_t)ivx_mid(acc);
+                v8[i] = (int16_t)(v8[i] - MUT(819, (int16_t)hle_dm16(t, 0x34), 0));
+                v8[i] = i16((int32_t)v8[i] * (int16_t)hle_dm16(t, 0x44));
+            }
+            s0 = REG(f, R_S0);
+            if (s0 + 32 > 0x1000)
+                return hle_decline(t, "sprites past the end of DMEM");
+            zw = hle_dm32(t, a2 + 28);
+            hle_st32(t, s0, 0x2e000000u);
+            hle_st16(t, s0 + 4, (uint16_t)((int32_t)zw >> MUT(820, 11, 12)));
+            hle_st16(t, s0 + 6, 0);
+            hle_st32(t, s0 + 8, 0x3a000000u);
+            for (i = 0; i < 4; i++)
+                hle_st8(t, s0 + 12 + i, (uint8_t)(vmulf(luv(hle_dm8(t, 0x380 + hle_dm8(t, a0 + 7) + i)), v15[i]) >> 7));
+            hle_st32(t, s0 + 16, ((uint32_t)lr[0] << 12 | (uint32_t)lr[1]) & 0xffffffu) ;
+            hle_st8(t, s0 + 16, 36);
+            hle_st32(t, s0 + 20, ((uint32_t)ul[0] << 12 | (uint32_t)ul[1]) & 0xffffffu);
+            hle_st16(t, s0 + 24, (uint16_t)v8[0]);
+            hle_st16(t, s0 + 26, (uint16_t)v8[1]);
+            hle_st16(t, s0 + 28, (uint16_t)dsd[0]);
+            hle_st16(t, s0 + 30, (uint16_t)dsd[1]);
+            REG(f, R_S0) = s0 + 32;
+            if (!--t9) {
+                if ((rc = flush(f)) != HLE_OK)
+                    return rc;
+                t9 = 10;
+            }
+        }
+    }
+    REG(f, R_RA) = 0x1060;
+    return flush(f);
+}
+
 /* ---- op 0x05: an overlay by number (pc 0xa5c) -------------------------------------------------------------------------------------------------------------------------- */
-/* Overlay 24 (pc 0xd60 .. 0xe14): the vertices whose bit is set in the low half of w0 (bit k: the position at 0x170 + 8 k, the record at 0x600 + 40 k) are transformed again, by the matrix at 0xe40 and
+/* Overlay 24 (pc 0xd60 .. 0xe14): the vertices whose bit is set in the low half of w0 or the high half of w1 (bit k: the position at 0x170 + 8 k, the record at 0x600 + 40 k) are transformed again, by the matrix at 0xe40 and
  * without the offset vector, one at a time through the vertex code (0x8bc with a count of 1): the record's clip coordinates, flags, screen position and 1 / w are replaced, with fog its fog byte. The
  * vertex code works on pairs: the second vertex of each is what v2's second half holds (the positions a vertex load fetched for the pair behind its last), and of it the flags stay in t3 and, with fog,
  * the fog byte goes to the next record. s8 is left at the overlay's return address. */
-static int cmd_ovl(struct indy *f)
+static int cmd_ovl(struct indy *f, unsigned off)
 {
     struct hle_task *t = f->t;
     struct indy_vx *x = f->vx;
-    unsigned n = f->w1 & 63, mask = f->w0 & 0xffff, k, i, ok0 = x->ok, done = 0, fog = (REG(f, R_S5) & GEOM_FOG) != 0;
+    unsigned n = f->w1 & 63, mask = (f->w0 & 0xffff) | (f->w1 & MUT(807, 0xffff0000u, 0u)), k, i, ok0 = x->ok, done = 0, fog = (REG(f, R_S5) & GEOM_FOG) != 0;
     static const uint8_t ln[5] = { 0, 2, 4, 6, 7 };
     struct f3d_vctx c;
     int rc;
+    if ((n == 39 || n == 36) && (f->plain || f->lockstep) && MUT(809, 1, 0)) {       /* (the tracked path leaves them to the microcode's code, which keeps every lane) */
+        REG(f, R_A1) = n;
+        if ((rc = overlay(f, n)) != HLE_OK)
+            return rc;
+        return n == 39 ? cmd_particles(f, off) : cmd_sprites(f, off);
+    }
     if (n != 24)
         return -1;
     if ((!f->plain && !(ok0 & IVX_V2)) || !ivx_vtx24[fog] || MUT(775, 0, 1))
@@ -1165,7 +1515,7 @@ static int cmd_ovl(struct indy *f)
     indy_vctx(f, &c);
     f3d_load_mtx(&c.mp, t->dmem, 0xe40, 0);
     c.geom = fog ? F3D_G_FOG : 0;
-    for (k = 0; k < 16; k++) {
+    for (k = 0; k < 32; k++) {
         struct f3d_vin in[2];
         struct f3d_vtx out[2];
         unsigned a = VREC + VSTRIDE * k;
@@ -1195,10 +1545,11 @@ static int cmd_ovl(struct indy *f)
             hle_st8(t, a + 40 + 19, out[1].col[3]);
         }
         REG(f, R_T3) = (out[0].flags & 0x7070u) | ((uint32_t)(out[1].flags & 0x7070u) << 16);
-        ivx_vtx24[fog](x, t, POS + 8 * k);
+        if (!f->plain)
+            ivx_vtx24[fog](x, t, POS + 8 * k);
         if ((k & 1) && MUT(777, 1, 0))                  /* (the vertex code's load of the next positions, 0x958: a whole row when it starts at one, else the first half only) */
             for (i = 0; i < 3; i++)
-                x->v[2][4 + i] = hle_dm16(t, POS + 8 * (k + 2) + 2 * i);
+                x->v[2][4 + i] = (uint16_t)(mc_dm8(f, POS + 8 * (k + 2) + 2 * i) << 8 | mc_dm8(f, POS + 8 * (k + 2) + 2 * i + 1));
         done = 1;
     }
     REG(f, R_S8) = 0x1e08;
@@ -1212,7 +1563,9 @@ static int cmd_ovl(struct indy *f)
     }
     x->v[0][6] = hle_dm16(t, 0x134);
     x->v[0][7] = hle_dm16(t, 0x136);
-    x->ok = (ok0 & (IVX_MEM | IVX_SCR | IVX_V2 | IVX_V26)) | IVX_V13 | IVX_V0 | (done ? IVX_V78 | IVX_VCO : ok0 & (IVX_V78 | IVX_VCO));
+    x->ok = (ok0 & (IVX_MEM | IVX_SCR | IVX_V2 | IVX_V26)) | IVX_V13 | IVX_V0 | (done && !f->plain ? IVX_V78 | IVX_VCO : done ? 0u : ok0 & (IVX_V78 | IVX_VCO));
+    if (done && f->plain)
+        x->ok &= ~(unsigned)IVX_V26;
     if (!x->first)
         x->first = 2;
     f->vx_events++;
@@ -1572,7 +1925,7 @@ static int tri_clip(struct indy *f, unsigned t3, unsigned t4, unsigned t5, unsig
         c.plane_mask[p] = hle_dm16(t, 0x62 - 2 * MUT(194, p, p ^ 1));
     }
     f3d_clip_tri_seq(&c, vp, &co);
-    if (!co.ntri)
+    if (!co.ntri && (!f->plain || MUT(822, 0, 1)))      /* (plain: nothing is drawn; the lists and the new records as far as the clipper got) */
         return hle_decline(t, "a triangle that the clipper discards");
     /* the two polygon lists (record addresses, a zero behind the last): the triangle at 0x560, then the polygon behind each plane at 0x574 and 0x560 in turn. They lie where a colour table of
      * more than 56 entries is loaded, and the lighting reads its last pair's entries from there */
@@ -1608,6 +1961,10 @@ static int tri_clip(struct indy *f, unsigned t3, unsigned t4, unsigned t5, unsig
         ivx_unknown(f);                                 /* (the clipper's code between its triangles is not followed) */
         if ((rcx = flush(f)) != HLE_OK)
             return rcx;
+    }
+    if (!co.ntri) {
+        ivx_unknown(f);
+        return HLE_OK;
     }
     REG(f, R_T3) = co.poly[0] >= v && co.poly[0] < v + 3 ? a[co.poly[0] - v] : 0x380 + 40 * (unsigned)(co.poly[0] - co.nv);     /* (the fan loop loads the first vertex of the polygon again before it finds the end) */
     return HLE_OK;
@@ -1748,7 +2105,7 @@ static int step(struct indy *f, int *done)
             break;
         case K_STREAM: rc = cmd_stream(f); break;
         case K_OVL:
-            if ((rc = cmd_ovl(f)) == -1) {
+            if ((rc = cmd_ovl(f, off)) == -1) {
                 f->fallbacks[op]++;
                 REG(f, R_S1) = s1;
                 return -1;
@@ -1835,7 +2192,10 @@ static int ovl_interp(struct indy *f)
         /* a deferred list the overlay's code starts (pc 0x7b0) runs in the command loop and comes back into the overlay: its commands are on the display list stack above the depth of this one */
         unsigned depth0 = hle_dm8(t, DEPTH), lo = hle_dm16(t, 104) & 0xfff, n = 0;
         uint32_t w2[0x2c0 / 4];
-        memcpy(w2, &t->imem[lo >> 2], sizeof(w2));
+        size_t w2n = lo < 0xd60 ? MUT(808, 0xd60 - lo, 0x2c0) : sizeof(w2);    /* (the text's part of it: from 0xd60 on it is the first window, whose overlays the commands page themselves) */
+        if (w2n > sizeof(w2))
+            w2n = sizeof(w2);
+        memcpy(w2, &t->imem[lo >> 2], w2n);
         static uint8_t stops[1024];
         struct hle_cpu *c = f->c;
         stops[NB_WALK >> 2] = (uint8_t)(f->terr && MUT(795, 1, 0));     /* the terrain's walk, entered from the overlays that make its vertices */
@@ -1889,8 +2249,19 @@ static int ovl_interp(struct indy *f)
             }
         } while (c->pc != HEAD || MUT(788, hle_dm8(t, DEPTH) > depth0, 0));
         f->bridge = 0;
+        if (f->ovl_dev && getenv("HLE_INDY_OVLDUMP")) { /* (development: the window behind an overlay command, as overlay() writes the images it loads) */
+            char path[512];
+            FILE *fp;
+            snprintf(path, sizeof(path), "%s/ovl%u.txt", getenv("HLE_INDY_OVLDUMP"), hle_dm8(t, 0x143));
+            if ((fp = fopen(path, "w"))) {
+                for (i = 0xd60; i < 0x1000; i += 4)
+                    fprintf(fp, "%03x %08x\n", i, t->imem[i >> 2]);
+                fclose(fp);
+            }
+            fprintf(stderr, "OVL_CMD %08x %08x ends with overlay %u\n", f->w0, f->w1, hle_dm8(t, 0x143));
+        }
         f->terr = g_sh && hash_imem(t, NB_WALK, NB_OVL18_LEN) == 0x5af372537ebd7d6eull;
-        if (memcmp(w2, &t->imem[lo >> 2], sizeof(w2)))
+        if (memcmp(w2, &t->imem[lo >> 2], w2n))
             f->w2 = 1;
     }
     for (i = 0; i < sizeof(ivx_lanes) / 2; i++)
@@ -1936,6 +2307,10 @@ static int ls_end(struct indy *f, int native_rc)
     memcpy(t->dmem, l_ls.d0, 4096);
     memcpy(t->imem, l_ls.i0, 4096);
     hle_dev_rewind(l_ls.mark);
+    for (i = 0; i < 3; i++)
+        if (l_ls_rd.on >> i & 1)
+            memcpy((uint8_t *)t->rdram + l_ls_rd.a[i], l_ls_rd.b[i], l_ls_rd.n[i]);
+    l_ls_rd.on = 0;
     for (i = 8; i < 12; i++)
         *t->cr[i] = l_ls.cr[i];
     memcpy(c->r, l_ls.r0, sizeof(l_ls.r0));

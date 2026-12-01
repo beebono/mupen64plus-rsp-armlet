@@ -1793,3 +1793,65 @@ Eleven table entries for the texts that the sweep of 2026-11-30 ran only through
 
 **`derive_check.sh` had failed since Cruis'n Exotica's record** (`l_b_cx`, 2026-11-29: no load key, its own command's cell and the missing G_POPMTX reported as unexplained), and `derive_refs_gen.py` stopped on the
 record without a load key, so `derive_refs.c` was one record behind. `l_b_cx` has its load key now and the two fields are listed as expected differences.
+
+## Indiana Jones: overlay 33's point lights, the particles and sprites (overlays 39, 36), the minecart preview (2026-11-30; docs/ucode-indy.md section 9)
+
+Captures: `test-output/indy3/snap`, the first 93 graphics tasks from the minecart preview's save state (`resources/savestates/rg35xxsp`, taken on the rgdsplus with `ARMLET_UCODES=1 ARMLET_HLE_CAPTURE`,
+`EQUIV_ARGS=--savestate <file>`); the earlier sets `indy/snap` (509) and `indy2/snap2` (1024). A task with a particle command does not compare with its recorded JIT result in the replay (the
+particles' code reads `DPC_CLOCK`); those commands are checked with the per-command lockstep, which now puts the RDRAM a particle command writes back before the interpreter runs the same command.
+
+| check | result |
+|---|---|
+| the three sets, `HLE_INDY_TRACKED=1`, `armlet-native-replay` | 491 + 603 + 77 native == JIT; 18 + 41 declined (as before); 380 + 16 differ, every one a task with a particle command on the interpreter, and the lockstep has 0 differences in them |
+| the same sets, default (plain) | 509 + 1024 + 93 native, none declined (the later scene: 636 of 1024 before) |
+| the lockstep (`HLE_INDY_TRACKED=1 HLE_INDY_HYBRID=1 ARMLET_HLE_EXACT=1 HLE_INDY_LOCKSTEP=1`, which runs overlays 39 and 36 in C), the 93 + 380 tasks with overlay 33's lights or particles, and Naboo's 61 with sprites | 0 differences |
+| mutations 803 .. 806 (overlay 33: type 4, the attenuation, the index bytes, the second position), replay of `indy3` | 33, 33, 33 and 75 of 93 equal (77 without); none shows in `indy2/snap2`, whose lights are out of range |
+| mutation 807 (overlay 24's mask without w1's half) | 0 of 93 equal. The mask had been 16 bits: the bug the minecart captures found |
+| mutations 815 .. 820 (particles: a table's step, the flag byte; sprites: the two middle-word products, the t offset, the depth), lockstep | all caught (817 by the minecart set only) |
+| mutations 810 .. 814 (the command's velocity, the clock's shift at a restart, the wrap box, the cull boxes, the size limit) | **not caught: no capture takes these paths** (velocity 0, no restart, no boxes, the limit not reached) |
+| Battle for Naboo's 500 captures | tracked: 499 native == JIT, 1 declined (478 / 22 before); default: 500 native, 485 equal, none differs in the RDP stream (478 native before) |
+| desktop, 9000 frames, `ref` against `armlet+HLE_INDY_TRACKED=1` (hash, state, 6 shots, audio) | Indiana Jones and Battle for Naboo identical; 4945 of 5183 and 8445 of 8447 tasks native (3622 and 8223 before) |
+| desktop, 9000 frames, `ref` against the default | Indiana Jones 5178 of 5183 native (3810 before), 3 of 6 pictures identical, the others differ in 0.36 %, 2.09 % and 0.03 % of the pixels (8 pixels of the first by more than 16 levels; the third is new, a later-scene frame that used to run on the JIT); Battle for Naboo 8447 of 8447 native, 6 of 6 identical, state and audio identical |
+
+Also changed on the plain path: the lane code of a vertex load does not run (`indy_carry_vtx` was 12 % of a later-scene task on the A55; mutation 821 runs it again), and a triangle the clipper discards
+draws nothing instead of declining (mutation 822; 86 declines in 7200 frames). The check of the second overlay window compares the text's part only (mutation 808 the whole window: 211 instead of 64
+commands of a later-scene task on the interpreter before the overlays were C).
+
+**Time.** Desktop `--bench` (`HLE_BENCH_ANY=1` benches a task that differs): later-scene tasks 0.97 ms (1.85 ms with overlays 39 / 36 interpreted) against 2.49 ms on the JIT. rgdsplus, the replay tool on
+the device (`out/aarch64-tools`, `performance` governor): later-scene tasks 6.3 ms against 9.8 ms on the JIT (7.6 ms before the lane code was skipped), minecart tasks 8.9 / 9.1 ms against 12.6 / 13.5 ms.
+rgdsplus in the game (`tools/equiv/host.sh`, `time` runs, total RSP ms, the JIT side `ARMLET_GFX=lle`, alternating):
+
+| run | JIT | arMLEt a302cef | now |
+|---|---|---|---|
+| minecart preview, 1500 frames from the save state, 3 repeats | 4467 .. 4513 | 3826 (93 tasks declined at overlay 33) | 3198 .. 3242 (-28 %; the last frame's picture identical) |
+| 7200 frames from power-on, 2 repeats | 28164, 28178 | not measured | 24865, 24986 (-11.5 %; process CPU 152 s against 167 s; the last frame identical) |
+
+In the later scene itself (RSP calls 10000 .. 11400 of the 7200-frame run) the RSP time is 9960 ms against the JIT's 9440 ms although every task runs natively and the same tasks are 1.55 times
+faster in the replay tool: a task there writes about 320 KiB of RDP commands, the native path hands them to foir at the end of the task, and the emulation thread then helps or waits in foir
+(`mt:` 28 444 helps and 2850 state waits against 19 517 and 1983), time that the shim counts as RSP time. The process's CPU time per frame is lower (46.2 ms against 48.8 ms over the run). Both builds
+run this scene at full speed on the rgdsplus; the rg35xxsp, where the slow motion was seen, was not reachable for this measurement.
+
+## The early commit (`ARMLET_HLE_EARLY`, off by default; 2026-11-30)
+
+A native task commits its RDP output at its end; the JIT hands lists over while it runs. With `ARMLET_HLE_EARLY=<bytes>` a native task hands over every `<bytes>` (`early_commit` in `hle_core.c`; a task that
+declines afterwards runs on the JIT with the commands already handed over left out, `armlet_rdp_defer_skip`).
+
+| check | result |
+|---|---|
+| desktop, `ref` against `armlet` with 16384, with 16384 and `ARMLET_HLE_EARLY_TEST=3`, and with 512 and `_TEST=7` (hash, state, 6 shots, audio): Conker 3700 f, Super Mario 64, Banjo-Kazooie, Paper Mario, Mischief Makers 3000 f, Indiana Jones (`HLE_INDY_TRACKED=1`) 6000 f | identical in all 18 pairs; 170 to 724 forced late declines per game in the last column's runs, 47 real ones in Indiana Jones. Mischief Makers (XBUS) never hands over early |
+| Indiana Jones, default (not bit-exact) path, 9000 f: 16384 against 0 | identical (hash, state, shots, audio); with `_TEST=3` (1012 late declines) the 6 pictures and the audio are identical, no failure |
+| the recovery without the DP interrupt kept (mutation 830; the first version) | fails: Super Mario 64, Banjo-Kazooie and Paper Mario differ in hash and pictures and stall |
+
+Timing on the rgdsplus (RSP ms, `time` runs, alternated):
+
+| run | 0 (at the end) | 4096 | 16384 | 65536 |
+|---|---|---|---|---|
+| Conker, Tavern state, 1000 frames | 8547 .. 8624 (4 runs) | 8845, 8899 | 8690 .. 8783 (4) | 8768, 8870 |
+| the same, process CPU ms | 33 790 .. 33 950 | 40 290, 40 500 | 39 410 .. 39 580 | 37 830, 38 050 |
+| Indiana Jones, 7200 frames from power-on | 24 718, 24 796 | 24 108 | 23 861, 23 977 | 23 708 |
+| the same, the later scene (calls 10 000 .. 11 400) | 9936, 9937 | 9166 | 8516, 9074 | 9110 |
+| the same, calls 0 .. 9000 | 14 397, 14 481 | 14 841 | 14 703, 14 889 | 14 537 |
+
+It helps where the video plugin's workers are the limit (Indiana Jones' later scene: 9 to 14 % less RSP time, 18.2 -> 17.2 ms a frame) and costs elsewhere: 2 to 4 % more RSP time in Conker and in the
+rest of Indiana Jones, and 12 to 19 % more process CPU in Conker (the workers spin between hand-overs). Hence off by default. The JIT side of the question: Indiana Jones' later scene on the JIT with
+coalescing at 4096 takes 9271 ms, with everything delivered at the end of the task 9891 .. 9989. Not measured on the rg35xxsp (unreachable).

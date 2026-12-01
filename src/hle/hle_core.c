@@ -39,6 +39,14 @@
 
 #ifdef ARMLET_RDP_DEFER
 void prsp_rdp_defer_dma_write(uint32_t dram, uint32_t length, uint32_t skip, unsigned count);
+void prsp_rdp_defer_flush(int why);
+#ifndef HLE_EARLY_BYTES
+#define HLE_EARLY_BYTES 0               /* off: it helps only where the video plugin's workers are the limit (docs/testing.md, the early commit) */
+#endif
+#else
+#undef HLE_EARLY_BYTES
+#define HLE_EARLY_BYTES 0
+static inline void prsp_rdp_defer_flush(int why) { (void)why; }
 #endif
 
 /* ---- the registry: hle_ucodes section ------------------------------------------------------------------------------------------------------------------------- */
@@ -260,6 +268,15 @@ static struct {
     unsigned n_ram_x;
     uint8_t *ram_xbuf;
     size_t ram_xlen;
+    /* the early commit (early_commit) */
+    unsigned early;                     /* bytes of RDP list at which a running task hands over what it has; 0: only at the end */
+    int want_live, live;                /* this run may hand over early: the production path, no XBUS list and no DPC_STATUS write so far */
+    struct armlet_ctx *ctx;
+    size_t done;                        /* the records before this one are with the video plugin */
+    uint32_t pend, ulo, uhi;            /* the lists logged since: their bytes and the RDRAM they lie in */
+    uint32_t early_bytes;               /* bytes of list handed over by this run */
+    unsigned early_test;                /* ARMLET_HLE_EARLY_TEST=n: every n-th task that handed over early declines at its end (the recovery path, tested) */
+    uint64_t early_n, early_tasks, early_late;
     /* statistics */
     uint64_t tasks, native, declined, verified, mismatches, ticks;
     struct {
@@ -297,7 +314,7 @@ static struct rec *rec_new(void)
 /* ---- the SP DMA row geometry (as rsp_dma_read / rsp_dma_write in the fork's rsp/cp0.cpp) --------------------------------------------------------------------------- */
 int hle_exact(void) { return K.exact; }
 /* development (hle_rare.c's HLE_RARE_LOCKSTEP): the commit log as it is, and back to a mark */
-void hle_dev_mark(size_t m[2]) { m[0] = K.n_recs; m[1] = K.n_arena; }
+void hle_dev_mark(size_t m[2]) { m[0] = K.n_recs; m[1] = K.n_arena; K.live = 0; }
 void hle_dev_rewind(const size_t m[2]) { K.n_recs = m[0]; K.n_arena = m[1]; }
 
 /* the detached replay's own SP registers (armlet_hle_dx_run, below) */
@@ -326,6 +343,98 @@ static void sandbox_off(void)
     undo_apply();
 }
 
+/* ---- the early commit ----------------------------------------------------------------------------------------------------------------------------------------------
+ * A task with a long RDP output keeps the video plugin's workers idle until its end and then makes the emulation thread wait for them. With ARMLET_HLE_EARLY=<bytes> a running
+ * task hands over the lists it has logged whenever they reach that many bytes: the same calls, in the same order, as the commit at the end makes (which then starts at K.done). The RDRAM
+ * holds the task's writes while it runs, so the lists are read where they are; a write over a list that is not handed over yet hands it over first (the ring wrapping).
+ * A hand-over ends where the stream is at a command boundary. A task that declines after one runs on the JIT from its start, as always, with the commands the video plugin
+ * already has left out (armlet_rdp_defer_skip): the same stream when the front-end is exact, an aligned one when it is not. */
+static void early_scan(size_t from)
+{
+    size_t i;
+    K.pend = 0;
+    K.ulo = K.uhi = 0;
+    for (i = from; i < K.n_recs; i++) {
+        const struct rec *r = &K.recs[i];
+        uint32_t c8 = r->b & ~7u, e8 = r->a & ~7u, lo = c8 & 0x7fffff;
+        if (r->kind != R_MTC0 || r->rd != 9 || e8 <= c8)
+            continue;
+        if (K.uhi == K.ulo) {
+            K.ulo = lo;
+            K.uhi = lo + (e8 - c8);
+        } else {
+            K.ulo = lo < K.ulo ? lo : K.ulo;
+            K.uhi = lo + (e8 - c8) > K.uhi ? lo + (e8 - c8) : K.uhi;
+        }
+        K.pend += e8 - c8;
+    }
+}
+
+static void early_commit(void)
+{
+    struct armlet_ctx *c = K.ctx;
+    const uint32_t *ram = (const uint32_t *)K.v.rdram;
+    uint32_t s = *K.v.cr[8], e = *K.v.cr[9], cu = *K.v.cr[10], cmd = 0, bytes = 0, last_bytes = 0;
+    size_t i, last = K.done;
+
+    for (i = K.done; i < K.n_recs; i++) {       /* the last list that ends a command */
+        const struct rec *r = &K.recs[i];
+        uint32_t a = r->b & ~7u, e8 = r->a & ~7u;
+        if (r->kind != R_MTC0 || r->rd != 9 || e8 <= a)
+            continue;
+        bytes += e8 - a;
+        while (a < e8) {
+            uint32_t n;
+            if (!cmd)
+                cmd = armlet_rdp_cmd_bytes(ram[(a & 0x7fffff) >> 2]);
+            n = cmd < e8 - a ? cmd : e8 - a;
+            a += n;
+            cmd -= n;
+        }
+        if (!cmd) {
+            last = i + 1;
+            last_bytes = bytes;
+        }
+    }
+    if (last == K.done)
+        return;
+    for (i = K.done; i < last; i++) {           /* as RSP_MTC0 does them outside the sandbox (the fork's rsp/cp0.cpp) */
+        const struct rec *r = &K.recs[i];
+        if (r->kind != R_MTC0)
+            continue;
+        if (r->rd == 11) {
+            prsp_rdp_defer_flush(1);
+        } else if (r->rd == 8) {
+            prsp_rdp_defer_flush(0);
+            *K.v.cr[8] = *K.v.cr[10] = *K.v.cr[9] = r->a & ~7u;
+        } else {
+            *K.v.cr[10] = r->b;
+            *K.v.cr[9] = r->a & ~7u;
+            c->prsp.ProcessRdpList();
+        }
+    }
+    prsp_rdp_defer_flush(2);                    /* nothing stays pending in rdp_defer.c: the task goes on writing RDRAM without its hook */
+    *K.v.cr[8] = s;
+    *K.v.cr[9] = e;
+    *K.v.cr[10] = cu;
+    if (!K.done)
+        K.early_tasks++;
+    K.early_n++;
+    K.done = last;
+    K.early_bytes += last_bytes;
+    early_scan(last);
+}
+
+/* before the task writes RDRAM: the lists that are not handed over yet must not be overwritten (the commit at the end can still take them from the log, so that is the way out) */
+static inline void early_before_write(uint32_t addr, uint32_t n)
+{
+    if (K.live && K.uhi != K.ulo && addr < K.uhi && addr + n > K.ulo) {
+        early_commit();
+        if (K.uhi != K.ulo && addr < K.uhi && addr + n > K.ulo)
+            K.live = 0;
+    }
+}
+
 void hle_rdram_write(struct hle_task *t, uint32_t dram, const uint32_t *words, uint32_t nbytes)
 {
     struct undo *u;
@@ -336,6 +445,7 @@ void hle_rdram_write(struct hle_task *t, uint32_t dram, const uint32_t *words, u
         return;
     }
     dram &= 0x7ffff8;
+    early_before_write(dram, nbytes);
     g_undo = grow(g_undo, &g_cap_undo, g_n_undo + 1, sizeof(*g_undo));
     g_uarena = grow(g_uarena, &g_cap_uarena, g_n_uarena + nbytes, 1);
     u = &g_undo[g_n_undo++];
@@ -483,6 +593,13 @@ int hle_mtc0(struct hle_task *t, unsigned rd, uint32_t value)
     if (t->dx)
         return dx_mtc0(t, rd, value);
     rd &= 15;
+    if (rd == 3 && K.live && K.uhi != K.ulo) {      /* the rows of a DMA write (log_dma_write); one that leaves RDRAM is taken to touch everything */
+        uint32_t length = ((value & 0xfff) + 1 + 7) & ~7u, span = (((value >> 12) & 0xff) + 1) * (length + ((value >> 20) & 0xfff));
+        if (dram + span > 0x800000)
+            early_before_write(0, 0x800000);
+        else
+            early_before_write(dram, span);
+    }
     mode = prsp_native_mtc0(rd, value);
     if (rd == 3 && t->log) {
         log_dma_write(t, value, cache, dram);
@@ -509,6 +626,25 @@ int hle_mtc0(struct hle_task *t, unsigned rd, uint32_t value)
             uint32_t c8 = cur & ~7u, e8 = value & ~7u;
             if (e8 > c8)
                 *t->cr[8] = *t->cr[10] = *t->cr[9] = e8;
+            if (K.live && e8 > c8) {
+                uint32_t lo = c8 & 0x7fffff, hi = lo + (e8 - c8);
+                if (r->c || (*t->cr[11] & DPC_STATUS_XBUS) || hi > 0x800000) {
+                    K.live = 0;
+                } else {
+                    if (K.uhi == K.ulo) {
+                        K.ulo = lo;
+                        K.uhi = hi;
+                    } else {
+                        K.ulo = lo < K.ulo ? lo : K.ulo;
+                        K.uhi = hi > K.uhi ? hi : K.uhi;
+                    }
+                    K.pend += e8 - c8;
+                    if (K.pend >= K.early)
+                        early_commit();
+                }
+            }
+        } else if (rd == 11 && (*t->cr[11] & DPC_STATUS_XBUS)) {      /* (a DPC_STATUS write that leaves XBUS clear, as it was: the register holds its result already, and the video plugin reads nothing else of it) */
+            K.live = 0;
         }
     }
     return rd == 4 && mode != PRSP_NATIVE_MODE_CONTINUE;      /* a DMA into IMEM answers CHECK_FLAGS (the JIT drops code): not an end */
@@ -966,12 +1102,15 @@ static void replay(struct armlet_ctx *c)
     (void)c;
     for (i = 0; i < K.n_recs; i++) {
         const struct rec *r = &K.recs[i];
+        if (i < K.done && r->kind != R_DMA_WR)      /* handed over while the task ran (early_commit): only the RDRAM writes are done again, the sandbox has just taken them back */
+            continue;
         if (r->kind == R_DMA_WR) {
             uint32_t d = r->a, j;
             unsigned row;
             size_t off = r->off;
 #ifdef ARMLET_RDP_DEFER
-            prsp_rdp_defer_dma_write(r->a, r->b, r->c, r->d);
+            if (i >= K.done)
+                prsp_rdp_defer_dma_write(r->a, r->b, r->c, r->d);
 #endif
             for (row = 0; row <= r->d; row++, d += r->b + r->c) {
                 if ((d & 0x7ffffc) + r->b <= 0x800000) {
@@ -1057,6 +1196,8 @@ static void report(int final)
     }
     if (K.verify)
         armlet_log(M64MSG_INFO, "hle: verify: %" PRIu64 " tasks compared, %" PRIu64 " with differences", K.verified, K.mismatches);
+    if (K.early_n)
+        armlet_log(M64MSG_INFO, "hle: early commit (%u bytes): %" PRIu64 " hand-overs in %" PRIu64 " tasks, %" PRIu64 " of them declined afterwards", K.early, K.early_n, K.early_tasks, K.early_late);
     for (i = 0; i < MAX_REASONS && K.reasons[i].why; i++)
         armlet_log(M64MSG_INFO, "hle:   declined %" PRIu64 "x: %s", K.reasons[i].n, K.reasons[i].why);
 }
@@ -1083,6 +1224,8 @@ static void init_once(void)
     K.abort_on_mismatch = (e = getenv("ARMLET_HLE_ABORT")) && *e && *e != '0';
     K.quiet = (e = getenv("ARMLET_HLE_QUIET")) && *e && *e != '0';
     K.exact = (e = getenv("ARMLET_HLE_EXACT")) && *e && *e != '0';
+    K.early = (e = getenv("ARMLET_HLE_EARLY")) && *e ? (unsigned)strtoul(e, NULL, 0) : HLE_EARLY_BYTES;
+    K.early_test = (e = getenv("ARMLET_HLE_EARLY_TEST")) && *e ? (unsigned)atoi(e) : 0;
     armlet_log(M64MSG_INFO, "hle: task-level native graphics path%s%s%s", K.verify == 1 ? ", verified against the JIT" : K.verify == 2 ? ", verified against the interpreter" : "",
                K.interp ? ", on the interpreter" : "", K.poison ? ", poisoning the vector state" : "");
 }
@@ -1132,6 +1275,11 @@ static int native_run(struct armlet_ctx *c, const struct hle_ucode *uc, int reco
     hle_bind(&t, uc);
     K.n_recs = K.n_arena = 0;
     g_n_undo = g_n_uarena = 0;
+    K.done = 0;
+    K.pend = K.ulo = K.uhi = K.early_bytes = 0;
+    K.live = K.want_live && !record && !interp && !K.interp;
+    K.want_live = 0;
+    K.ctx = c;
     K.why = NULL;
     K.broke = 0;
     K.cut = 0;
@@ -1157,15 +1305,28 @@ static int native_run(struct armlet_ctx *c, const struct hle_ucode *uc, int reco
         K.why = "the family returned without ending the task";
         rc = HLE_DECLINE;
     }
+    K.live = 0;
+    if (rc == HLE_OK && K.done && K.early_test && !(K.tasks % K.early_test)) {
+        K.why = "ARMLET_HLE_EARLY_TEST";
+        rc = HLE_DECLINE;
+    }
     if (rc != HLE_OK) {
+        uint32_t irq = *K.v.irq;
         sandbox_off();
         if (record) {
             prsp_native_record(0);
             armlet_event_listener = NULL;
         }
         prsp_native_load(K.s0);
+        if (MUT(830, K.done, 0))                    /* (MI_INTR goes back with the state: the DP interrupt of a SYNC_FULL that was handed over stays; the JIT's run leaves that command out) */
+            *K.v.irq |= irq & ~1u;
         prsp_poll_load(&K.poll0);
         prsp_native_resync();                       /* (the JIT may have compiled code for IMEM contents the task went through) */
+        if (K.done) {                               /* the video plugin has a part of this task's output: the JIT's run leaves it out */
+            armlet_rdp_defer_skip(c, K.early_bytes);
+            K.early_late++;
+            K.done = 0;
+        }
         return rc;
     }
     if (K.poison && (!K.cut || getenv("HLE_POISON_SEL")))   /* (a cut task goes on in a later call: its registers are live; only the selection of HLE_POISON_SEL, the ones that are not, is filled) */
@@ -1276,6 +1437,10 @@ static int hle_run_locked(struct armlet_ctx *c, const struct hle_ucode *uc)
     }
 
     t0 = now_ns();
+    if (K.early && !K.verify && !(*c->rsp.DPC_STATUS_REG & DPC_STATUS_XBUS)) {
+        K.want_live = 1;
+        armlet_rdp_defer_task_begin(c);             /* (the lists of this task are deferred as the JIT's are, from its first hand-over on) */
+    }
     if (native_run(c, uc, K.verify != 0, 0) != HLE_OK) {
         if (resume) {
             K.r_declined++;
@@ -1368,8 +1533,10 @@ static int hle_run_locked(struct armlet_ctx *c, const struct hle_ucode *uc)
 
     /* commit: the RDRAM goes back to the start of the task and the log is replayed in order through the calls the JIT's run makes */
     sandbox_off();
-    armlet_rdp_defer_task_begin(c);
+    if (!K.done)
+        armlet_rdp_defer_task_begin(c);
     replay(c);
+    K.done = 0;
     armlet_rdp_defer_task_end();
     *c->rsp.SP_PC_REG = 0x04001000 | ((K.cut ? MUT(487, K.end_pc, K.end_pc + 4) : K.end_pc) & 0xffc);
     if (resume) {

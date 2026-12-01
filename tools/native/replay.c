@@ -219,7 +219,7 @@ static int replay(const char *path, unsigned bench)
         if (dmab && !nd) {
             printf("  sync (DPC_END + a DMA write of %u bytes to the ring): %.0f ns with the events recorded, %.0f ns not recording\n", dmab_bytes, armlet_hle_dmabench(uc, &before, 20000, dmab_bytes, 1), armlet_hle_dmabench(uc, &before, 20000, dmab_bytes, 0));
         }
-        if (bench && !nd) {
+        if (bench && (!nd || getenv("HLE_BENCH_ANY"))) {     /* (HLE_BENCH_ANY=1: also a task that differs, e.g. one whose particles take the RDP clock) */
             double nn, jn = 0;
             uint8_t *ram0 = malloc(0x800000);       /* the JIT's runs write the RDRAM (lists, and in some games over the display list): every run starts from the same bytes */
             if (ram0)

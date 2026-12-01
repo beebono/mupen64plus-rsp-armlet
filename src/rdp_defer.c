@@ -30,7 +30,7 @@ enum { FLUSH_START, FLUSH_STATUS, FLUSH_RUN_END };
 
 /* Test builds only (-DARMLET_RDP_MUTATE=n, docs/testing.md): n deliberately drops one of the safeguards so the gates can be shown to catch it.
  * 1 no flush when the task ends, 2 no flush before a DMA write into RDRAM, 3 no flush at DPC_START / DPC_STATUS writes, 4 XBUS lists are
- * deferred too, 5 DPC_START / CURRENT are not advanced when a list is deferred. */
+ * deferred too, 5 DPC_START / CURRENT are not advanced when a list is deferred, 6 the lists a declined native run handed over are not left out of the JIT's run. */
 #ifndef ARMLET_RDP_MUTATE
 #define ARMLET_RDP_MUTATE 0
 #endif
@@ -56,9 +56,12 @@ static inline void call_real(void)
 static uint32_t l_thresh;           /* bytes */
 static int l_task_on;               /* the running task is a known graphics ucode */
 static uint32_t l_ps, l_pe;         /* the pending range [l_ps, l_pe), bytes; empty when l_ps == l_pe */
+static uint32_t l_skip, l_skip_cmd; /* armlet_rdp_defer_skip: bytes of list still to leave out; the rest of the command that is being left out */
+static int l_skip_new;              /* set for the task that starts next */
+static const uint32_t *l_rdram;
 
 static struct {
-    uint64_t tasks, tasks_on, calls, deferred, direct, flushes, f_thresh, f_start, f_status, f_run, f_dma, f_xbus, f_end, f_other;
+    uint64_t tasks, tasks_on, calls, deferred, direct, flushes, f_thresh, f_start, f_status, f_run, f_dma, f_xbus, f_end, f_other, skipped;
 } l_stat;
 static int l_stats_log;             /* ARMLET_RDP_STATS=1: the counters go to the log every 256 graphics tasks */
 
@@ -90,6 +93,22 @@ static void defer_cb(void)
     end = *l_end_reg & ~7u;
     if (end <= cur)                 /* foir ignores such a list and leaves the registers alone */
         return;
+    if ((l_skip | l_skip_cmd) && !(*l_status_reg & DPC_STATUS_XBUS)) {      /* the video plugin has these commands already; a command is left out whole, so the stream stays aligned whatever the two runs differ in */
+        while (cur < end && (l_skip | l_skip_cmd)) {
+            uint32_t n;
+            if (!l_skip_cmd)
+                l_skip_cmd = armlet_rdp_cmd_bytes(l_rdram[(cur & RDRAM_MASK) >> 2]);
+            n = l_skip_cmd < end - cur ? l_skip_cmd : end - cur;
+            cur += n;
+            l_skip_cmd -= n;
+            l_skip = l_skip > n ? l_skip - n : 0;
+        }
+        l_stat.skipped++;
+        if (cur == end) {
+            *l_start_reg = *l_cur_reg = *l_end_reg;
+            return;
+        }
+    }
     if ((*l_status_reg & DPC_STATUS_XBUS) && !MUTATED(4)) {     /* the list is in DMEM, which the ucode overwrites: run it now, after what is pending */
         if (l_ps != l_pe) {
             l_stat.f_xbus++;
@@ -185,6 +204,7 @@ void armlet_rdp_defer_init(struct armlet_ctx *c)
     l_status_reg = c->prsp.DPC_STATUS_REG;
     l_stats_log = getenv("ARMLET_RDP_STATS") != NULL;
     l_real = c->prsp.ProcessRdpList;
+    l_rdram = (const uint32_t *)c->prsp.RDRAM;
     l_thresh = c->cfg.rdp_coalesce_bytes;
     c->prsp.ProcessRdpList = defer_cb;
 }
@@ -196,6 +216,11 @@ void armlet_rdp_defer_task_begin(const struct armlet_ctx *c)
     l_task_on = 0;
     if (!l_real)
         return;
+    if (!(*c->rsp.SP_PC_REG & 0xfff)) {         /* a task starts (not a call that continues one) */
+        if (!l_skip_new)
+            l_skip = l_skip_cmd = 0;
+        l_skip_new = 0;
+    }
     /* a graphics task of a known family (F3D / F3DEX / F3DEX2 and their relatives): a task at all, type 1 */
     if (armlet_dmem32(c, ARMLET_TASK_UCODE_BOOT_SIZE) > 0x1000 || armlet_dmem32(c, ARMLET_TASK_TYPE) != 1)
         return;
@@ -214,16 +239,28 @@ void armlet_rdp_defer_task_end(void)
     }
     l_task_on = 0;
     if (l_stats_log && (++l_stat.tasks & 255) == 0)
-        armlet_log(M64MSG_INFO, "rdp-defer: tasks %llu (deferring %llu) callbacks %llu deferred %llu direct %llu -> plugin calls %llu; flushes: threshold %llu start %llu status %llu run-end %llu dma %llu xbus %llu task-end %llu other %llu",
+        armlet_log(M64MSG_INFO, "rdp-defer: tasks %llu (deferring %llu) callbacks %llu deferred %llu direct %llu -> plugin calls %llu; flushes: threshold %llu start %llu status %llu run-end %llu dma %llu xbus %llu task-end %llu other %llu; lists with commands left out %llu",
                    (unsigned long long)l_stat.tasks, (unsigned long long)l_stat.tasks_on, (unsigned long long)l_stat.calls, (unsigned long long)l_stat.deferred,
                    (unsigned long long)l_stat.direct, (unsigned long long)(l_stat.flushes + l_stat.direct), (unsigned long long)l_stat.f_thresh, (unsigned long long)l_stat.f_start, (unsigned long long)l_stat.f_status,
-                   (unsigned long long)l_stat.f_run, (unsigned long long)l_stat.f_dma, (unsigned long long)l_stat.f_xbus, (unsigned long long)l_stat.f_end, (unsigned long long)l_stat.f_other);
+                   (unsigned long long)l_stat.f_run, (unsigned long long)l_stat.f_dma, (unsigned long long)l_stat.f_xbus, (unsigned long long)l_stat.f_end, (unsigned long long)l_stat.f_other, (unsigned long long)l_stat.skipped);
 }
 
 void armlet_rdp_defer_reset(void)
 {
     l_ps = l_pe = 0;
     l_task_on = 0;
+    l_skip = l_skip_cmd = 0;
+    l_skip_new = 0;
+}
+
+void armlet_rdp_defer_skip(const struct armlet_ctx *c, uint32_t bytes)
+{
+    (void)c;
+    if (MUTATED(6))
+        return;
+    l_skip = bytes;
+    l_skip_cmd = 0;
+    l_skip_new = 1;
 }
 
 #else /* !ARMLET_RDP_DEFER: a build without the fork hooks */
@@ -232,5 +269,6 @@ void armlet_rdp_defer_init(struct armlet_ctx *c) { c->cfg.rdp_coalesce = 0; }
 void armlet_rdp_defer_task_begin(const struct armlet_ctx *c) { (void)c; }
 void armlet_rdp_defer_task_end(void) {}
 void armlet_rdp_defer_reset(void) {}
+void armlet_rdp_defer_skip(const struct armlet_ctx *c, uint32_t bytes) { (void)c; (void)bytes; }
 
 #endif
